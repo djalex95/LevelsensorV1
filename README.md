@@ -14,6 +14,8 @@ sind per Taster oder über ein PC-Tool (PEAK PCAN-USB) möglich.
 - **Tank-Linearisierung**: 11 Stützstellen für unregelmäßige Tankformen
   (proprietäres PGN 126720)
 - **100%-Kalibrierung** per Taster oder aus dem PC-Tool
+- **Bedienung am Gerät**: Taster und RGB-LED – Füllstand als Blinkcode,
+  Kalibrierung, Werksreset mit Rückfrage (siehe `Bedienungsanleitung.md`)
 - **Robuster Konfigurationsspeicher**: Zwei-Pages-Ping-Pong im Flash mit CRC,
   stromausfallsicher, inklusive ECC-Recovery
 - **BLE (Würth Proteus-e an USART2)**: transparenter Datenkanal für eine

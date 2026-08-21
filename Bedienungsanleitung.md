@@ -27,15 +27,38 @@ Kurz ≈ 0,2–0,5 s · Lang ≈ 4 s halten.
 
 - **Kurz** (Normalbetrieb): Füllstand als Blinkcode (Rot = Hunderter, Grün = Zehner, Blau = Einer, Weiß = 0; 73 % → 7× grün, 3× blau)
 - **Lang**: Setup-Modus ein/aus
-- **Kurz** (Setup): Auswahl – Grün = nichts, Gelb = 100 % kalibrieren, Rot = Reset
+- **Kurz** (Setup): Auswahl – **Grün** = nichts, **Gelb** = 100 % kalibrieren,
+  **Blau** = Kalibrierung zurücksetzen, **Rot** = kompletter Werksreset
 
-Im Setup ohne Eingabe: nach **10 s** Abbruch (nichts gespeichert).
+Ausgeführt wird die Auswahl erst beim Verlassen des Setup-Modus (langer
+Druck). Im Setup ohne Eingabe: nach **10 s** Abbruch, nichts passiert.
 
 ## 4. Kalibrierung am Sensor (100 %)
 
 Tank voll füllen, kurz warten, dann: **Lang** (grün) → **1× kurz** (gelb) →
-**Lang**. Reset: im Setup **2× kurz** (rot) → **Lang**. Die Kalibrierung bleibt
-erhalten – auch nach Stromausfall und Firmware-Update.
+**Lang**. Kalibrierung zurücksetzen: im Setup **2× kurz** (blau) → **Lang**.
+Die Kalibrierung bleibt erhalten – auch nach Stromausfall und
+Firmware-Update.
+
+## 4a. Werksreset am Sensor
+
+Im Setup **3× kurz** (rot) → **Lang**. Danach blinkt die LED **5 Sekunden
+schnell rot** und wartet auf einen weiteren **kurzen Druck** als Bestätigung;
+ohne ihn passiert nichts. Bestätigt löscht der Sensor seine gesamte
+Konfiguration – Kalibrierung, Tankform, Name, NMEA-Instanz und die
+Kopplungs-PIN (zurück auf 123123) – und startet neu.
+
+Jeder ausgeführte Werksreset quittiert mit **rot → grün → blau → weiß** kurz
+hintereinander. Das gilt auch für den Werksreset aus der App und aus dem
+PC-Programm.
+
+Nach einem Werksreset kennt das Handy noch die alte Kopplung, der Sensor
+nicht mehr. Die App merkt das nach ein paar Fehlversuchen und bietet an, die
+Kopplung zu erneuern; danach fragt der Sensor wieder nach der PIN. Auf einem
+iPhone muss die Kopplung von Hand in den Bluetooth-Einstellungen entfernt
+werden.
+
+Die Tankform vorher aus der App exportieren – sie ist danach weg.
 
 ## 5. Konfiguration & Tankform (PC-Tool / App)
 
@@ -57,7 +80,8 @@ Bootloader.
 |---|---|
 | Füllstand grob ablesen | Kurz drücken → Blinkcode |
 | Auf 100 % kalibrieren | Lang → kurz (gelb) → lang |
-| Kalibrierung zurücksetzen | Lang → 2× kurz (rot) → lang |
+| Kalibrierung zurücksetzen | Lang → 2× kurz (blau) → lang |
+| Werksreset am Sensor | Lang → 3× kurz (rot) → lang → kurz zum Bestätigen |
 | Fluidtyp/Kapazität setzen | PC-Tool oder App |
 | Tank einmessen | App → Tankform-Assistent |
 | Firmware aktualisieren | App → Firmware-Update |
