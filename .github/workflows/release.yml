@@ -29,6 +29,12 @@ jobs:
       - name: Tag == version.h prüfen
         if: github.ref_type == 'tag'
         run: |
+          # Zwischen zwei Releases traegt FW_VERSION ein -dev-Suffix. Wer das
+          # vor dem Tag vergisst, soll es hier lesen und nicht aus einem
+          # Vergleich zweier Nummern schliessen muessen.
+          case "${{ steps.ver.outputs.fw }}" in
+            *-*) echo "::error::FW_VERSION ${{ steps.ver.outputs.fw }} traegt noch ein Suffix. Vor dem Tag die reine Release-Nummer eintragen."; exit 1;;
+          esac
           test "${GITHUB_REF_NAME#v}" = "${{ steps.ver.outputs.fw }}" \
             || { echo "::error::Tag ${GITHUB_REF_NAME} passt nicht zu FW_VERSION ${{ steps.ver.outputs.fw }}"; exit 1; }
 
