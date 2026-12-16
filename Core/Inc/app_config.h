@@ -45,7 +45,7 @@ void set_filt_eeprom(uint16_t w);
  * Werks-PIN = Modul-Default; gilt solange keine eigene PIN gesetzt ist. */
 #define SENSOR_PIN_DEFAULT "123123"
 void get_pin_eeprom(char *buf);         /* buf: mind. 7 Bytes (6 Ziffern + 0) */
-void set_pin_eeprom(const char *pin6);  /* speichert PIN und loescht den
+uint8_t set_pin_eeprom(const char *pin6);  /* speichert PIN und loescht den
                                            SECPROV-Marker -> die Provisio-
                                            nierungs-Kette laeuft erneut */
 

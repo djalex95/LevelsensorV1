@@ -28,7 +28,7 @@ Kurz ≈ 0,2–0,5 s · Lang ≈ 4 s halten.
 - **Kurz** (Normalbetrieb): Füllstand als Blinkcode (Rot = Hunderter, Grün = Zehner, Blau = Einer, Weiß = 0; 73 % → 7× grün, 3× blau)
 - **Lang**: Setup-Modus ein/aus
 - **Kurz** (Setup): Auswahl – **Grün** = nichts, **Gelb** = 100 % kalibrieren,
-  **Blau** = Kalibrierung zurücksetzen, **Rot** = kompletter Werksreset
+  **Blau** = Kalibrierung zurücksetzen, **Rot** = Kommunikationsreset
 
 Ausgeführt wird die Auswahl erst beim Verlassen des Setup-Modus (langer
 Druck). Im Setup ohne Eingabe: nach **10 s** Abbruch, nichts passiert.
@@ -44,9 +44,14 @@ Firmware-Update.
 
 Im Setup **3× kurz** (rot) → **Lang**. Danach blinkt die LED **5 Sekunden
 schnell rot** und wartet auf einen weiteren **kurzen Druck** als Bestätigung;
-ohne ihn passiert nichts. Bestätigt löscht der Sensor seine gesamte
-Konfiguration – Kalibrierung, Tankform, Name, NMEA-Instanz und die
-Kopplungs-PIN (zurück auf 123123) – und startet neu.
+ohne ihn passiert nichts. Ab Firmware 2.3.0 setzt der Sensor Name, Adresse,
+Instanz, Benutzer-PIN und Kopplungen zurück. Es gilt danach die Werks-PIN
+vom Etikett oder bei Altgeräten 123123. Kalibrierung, Nullpunkt, DAC,
+Tankkurve, Kapazität, Fluidtyp und Glättung bleiben erhalten.
+
+**Achtung bei älteren Geräten bis 2.2.1** — Der rote Werksreset löscht dort
+die Kalibrierung. Nicht an Feldgeräten ausführen. Die blaue Funktion setzt
+auch in 2.3.0 gezielt die Kalibrierung zurück.
 
 Jeder ausgeführte Werksreset quittiert mit **rot → grün → blau → weiß** kurz
 hintereinander. Das gilt auch für den Werksreset aus der App und aus dem

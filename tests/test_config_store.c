@@ -36,6 +36,7 @@ typedef struct {
 #define FLASH_BANK_1                 1U
 #define FLASH_TYPEPROGRAM_DOUBLEWORD 0U
 
+static int fail_after=-1;
 static int unlock_cnt = 0;
 
 static void HAL_FLASH_Unlock(void) { unlock_cnt++; }
@@ -55,6 +56,8 @@ static HAL_StatusTypeDef HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef *er, uint32_t 
 static HAL_StatusTypeDef HAL_FLASH_Program(uint32_t type, uintptr_t addr, uint64_t data)
 {
 	(void)type;
+	if(fail_after==0) return HAL_ERROR;
+	if(fail_after>0) fail_after--;
 	assert(unlock_cnt > 0);
 	assert((addr % 8) == 0);             /* Doppelwort-Ausrichtung */
 	uint8_t *dst = (uint8_t *)addr;
@@ -209,18 +212,64 @@ int main(void)
 	CHECK(config_load() == 0);
 	CHECK(cfg_data[0] == 0xFF);
 
-	/* 7) Werksreset: loescht beide Pages, danach Werkszustand */
+	/* Factory reset, PIN provisioning and loss of power must preserve bytes 0..29. */
 	flash_blank();
 	config_load();
-	cfg_data[0] = 0x00;
-	CHECK(config_save() == 1);
-	CHECK(config_factory_reset() == 1);
-	CHECK(record_valid((uintptr_t)PAGE_A, &seq) == 0);
-	CHECK(record_valid((uintptr_t)PAGE_B, &seq) == 0);
-	cur_page = 0xFF; cur_seq = 0;
-	CHECK(config_load() == 0);
-	CHECK(cfg_data[0] == 0xFF);
-
+	uint8_t cal[30], empty[48], uid[12];
+	memset(empty,255,sizeof empty);
+	for(unsigned i=0;i<30;i++) cal[i]=(uint8_t)(3*i+1);
+	for(unsigned i=0;i<12;i++) uid[i]=(uint8_t)i;
+	cal[0]=cal[8]=0;
+	cal[7]=CFG_FIELD_MAGIC;
+	memcpy(cfg_data,cal,30);
+	cfg_data[63]=CFG_SECPROV_MAGIC;
+	CHECK(config_save()==1);
+	uint8_t saved[4096];
+	memcpy(saved,PAGE_A,4096);
+	CHECK(config_pin_init(empty,empty,uid));
+	CHECK(config_load()==1 && config_factory_pin()==UINT32_MAX && !config_keyed());
+	CHECK(memcmp(saved,PAGE_A,4096)==0 && cfg_data[63]==CFG_SECPROV_MAGIC);
+	uint8_t key[48]={'C','P','K','1'};
+	memcpy(key+4,uid,12);
+	for(unsigned i=0;i<16;i++) key[16+i]=(uint8_t)i;
+	const uint8_t wrapped[]={0x5d,0xe7,0x05,0x6d,0x5d,0x63,0x54,0x60,0x3d,0x14,0x81,0x15,0x51,0xe1,0xea,0x89};
+	memcpy(key+32,wrapped,16);
+	/* Legacy personal PIN. */
+	cfg_data[60]=7; cfg_data[61]=0; cfg_data[62]=0;
+	CHECK(config_save());
+	CHECK(config_pin_init(key,empty,uid) && config_keyed() && config_factory_pin()==123);
+	CHECK(config_load()==1 && user_pin(cfg_data)==7 && memcmp(cal,cfg_data,30)==0);
+	CHECK(PAGE_A[32]==3 && PAGE_B[32]==3 && user_pin(PAGE_A)==0xffffff && user_pin(PAGE_B)==0xffffff);
+	/* A 2.2.1 reader can still validate both calibration records. */
+    CHECK(crc16(PAGE_A,70)==(PAGE_A[70] | (PAGE_A[71]<<8)));
+    CHECK(crc16(PAGE_B,70)==(PAGE_B[70] | (PAGE_B[71]<<8)));
+    CHECK(memcmp(PAGE_A,cal,30)==0 && memcmp(PAGE_B,cal,30)==0);
+    memcpy(saved,PAGE_A,4096);
+    /* A damaged committed PIN cannot silently enable the factory PIN. */
+    PAGE_A[72]^=1; PAGE_B[72]^=1;
+    CHECK(config_load()==2 && !config_save());
+	for(int stop=0;stop<11;stop++){
+		memcpy(PAGE_A,saved,4096);
+		CHECK(config_load()==1);
+		cfg_data[60]=99;
+		fail_after=stop;
+		CHECK(!config_save());
+		fail_after=-1;
+		CHECK(config_load()==1 && user_pin(cfg_data)==7 && memcmp(cal,cfg_data,30)==0);
+	}
+	fail_after=2;
+	CHECK(!config_factory_reset());
+	fail_after=-1;
+	CHECK(config_load()==1 && user_pin(cfg_data)==7 && memcmp(cal,cfg_data,30)==0);
+	CHECK(config_factory_reset());
+	CHECK(config_load()==1 && memcmp(cal,cfg_data,30)==0 && user_pin(cfg_data)==0xffffff);
+	CHECK(cfg_data[63]==0xff && config_factory_pin()==123);
+	memcpy(PAGE_A,saved,4096);
+	CHECK(config_pin_init(empty,empty,uid));
+	CHECK(config_load()==2 && !config_save());
+	CHECK(memcmp(saved,PAGE_A,4096)==0);
+	key[32]^=1;
+	CHECK(!config_pin_init(key,empty,uid));
 	/* 8) Flash immer wieder gesperrt (Lock/Unlock ausgeglichen) */
 	CHECK(unlock_cnt == 0);
 

@@ -113,7 +113,7 @@ Der OTP-Bereich des STM32G0B1 (One-Time-Programmable, 1 KB ab
 `0x1FFF7000` – in RM0444 gegenpruefen) ist ideal, weil er:
 
 - einen **Werksreset und ein komplettes Flash-Erase uebersteht** (im
-  Gegensatz zum Config-Store, der beim Werksreset geloescht wird),
+  Gegensatz zum Config-Store, in dem ab 2.3.0 beim Kommunikationsreset die Kalibrierung erhalten bleibt),
 - von fehlerhaftem App-Code **nicht versehentlich ueberschrieben** werden
   kann (ein auf 0 gebranntes Bit wird nie wieder 1),
 - wie normaler Flash per `HAL_FLASH_Program` (Doppelwort) beschrieben wird.

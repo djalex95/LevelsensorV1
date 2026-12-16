@@ -53,7 +53,7 @@
  * ASCII-Ziffer - so wird eine frueher an 57..62 gespeicherte BLE-PIN oder
  * ein geloeschter/genullter Altbestand nie als gueltiger Wert gelesen. */
 #define CFG_FIELD_MAGIC 0xA7
-/* 60..62 frei                                                             */
+/* v3 on flash: PIN bytes erased, wrapped value at 72..87, commit at 64..71. */
 #define CFG_SECPROV_OFF   63      /* Marker: BLE-Sicherheit einmalig provisioniert */
 /* Wert je Sicherheits-Generation geaendert (0xA5 -> 0x5A -> 0xB5): steht ein
  * ANDERER Wert im Config, provisioniert der Boot-Abgleich einmalig neu.
@@ -66,23 +66,19 @@ extern uint8_t cfg_data[CFG_SIZE];
 
 /* Beim Boot aufrufen: laedt den neuesten gueltigen Datensatz. Erkennt und
  * migriert automatisch das v1-Format (32 Byte) sowie das Ur-Altformat aus
- * Page 63. Rueckgabe 0 = nichts gefunden, cfg_data = 0xFF. */
+ * Page 63. 0 = kein Datensatz, 1 = OK, 2 = PIN nicht entschluesselbar. */
 uint8_t config_load(void);
 
 /* Schreibt cfg_data als neuen Datensatz in die jeweils andere Page.
  * Rueckgabe 0 = Fehler (alter Datensatz im Flash bleibt gueltig). */
 uint8_t config_save(void);
 
-/* Aus dem NMI-Handler bei Flash-ECC-Doppelfehler aufrufen: liegt die
- * Fehleradresse im Config-Bereich, wird die betroffene Page geloescht und
- * ein Reset ausgeloest (die andere Page haelt die letzte gueltige Config).
- * Kehrt nur zurueck, wenn die Adresse ausserhalb des Config-Bereichs liegt. */
+/* Configuration faults must never trigger an automatic erase. */
 void config_nmi_recover(uint32_t fail_addr);
-
-/* Werksreset: loescht beide Config-Pages. Nach dem naechsten Boot gelten
- * Werkswerte (Adresse 0x21, unkalibriert, keine Tankform, kein Name,
- * Werks-PIN 123123 - der Boot-Abgleich stellt sie im BLE-Modul wieder her).
- * Rueckgabe 0 = Loeschfehler. */
+uint8_t config_pin_init(const uint8_t page[48], const uint8_t extra[16], const uint8_t uid[12]);
+uint32_t config_factory_pin(void);
+uint8_t config_keyed(void);
+/* Reset communication and PIN only. Calibration and tank parameters survive. */
 uint8_t config_factory_reset(void);
 
 #endif /* INC_CONFIG_STORE_H_ */

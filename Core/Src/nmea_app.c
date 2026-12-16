@@ -417,14 +417,11 @@ void handle_prop_config(void)
 	}
 	else if (gf_buf[2] == PROP_CMD_FRESET)
 	{
-		/* Werksreset: erst bestaetigen (damit das PC-Tool die Antwort sieht),
-		 * dann kompletten Config-Speicher loeschen und neu starten. Nach dem
-		 * Boot gelten Werkswerte: Adresse 0x21, unkalibriert, kein Name. */
 		reply[2] = 0x85;
-		reply[3] = 0;
+		reply[3] = config_factory_reset() ? 0 : 1;
 		NMEA2000_SendProprietaryFP(&hfdcan1, dev_info_par.srcAdr, gf_src, reply, 4);
+		if (reply[3]) return;
 		HAL_Delay(100);
-		config_factory_reset();
 		led_factory_pattern();	/* Quittung: rot, gruen, blau, weiss */
 		__disable_irq();
 		NVIC_SystemReset();

@@ -17,6 +17,7 @@
  */
 
 #include "config_store.h"
+#include "pin_crypto.h"
 #include <string.h>
 
 #ifndef CFG_FLASH_BASE
@@ -69,21 +70,48 @@ static uint32_t rd_seq(const uint8_t *r, uint32_t off)
 }
 
 /* Prueft einen v2-Datensatz (aktuelles Format). */
+/* A valid legacy record stays readable without provisioning.
+ * For keyed devices v3 stores the wrapped PIN after the legacy header.
+ * Program the v2-compatible commit word at offset 64 last, even for v3. */
+static pin_mail credentials;
+static uint8_t blocked;
+
+uint8_t config_pin_init(const uint8_t page[48], const uint8_t extra[16], const uint8_t uid[12])
+{
+    return pin_resolve(page, extra, uid, &credentials);
+}
+
+uint32_t config_factory_pin(void)
+{
+    return credentials.state == PIN_READY ? credentials.factory : UINT32_MAX;
+}
+
+uint8_t config_keyed(void) { return credentials.state == PIN_READY; }
+
+static uint32_t user_pin(const uint8_t *d)
+{
+    return d[60] | ((uint32_t)d[61] << 8) | ((uint32_t)d[62] << 16);
+}
+
+static uint8_t unlock_pin(const uint8_t *r)
+{
+    uint8_t plain[8] = {0};
+    uint8_t ok = config_keyed() && pin_unwrap(credentials.kek, r+72, plain)
+        && !memcmp(plain+3, "USER1", 5);
+    if (ok) memcpy(cfg_data+60, plain, 3);
+    pin_wipe(plain, sizeof plain);
+    return ok && user_pin(cfg_data) <= 999999;
+}
+
 static uint8_t record_valid(uintptr_t addr, uint32_t *seq_out)
 {
-	const uint8_t *r = (const uint8_t *)addr;
-	uint16_t magic = (uint16_t)(r[CFG_SIZE + 4] | (r[CFG_SIZE + 5] << 8));
-	if (magic != CFG_MAGIC)
-	{
-		return 0;
-	}
-	uint16_t crc = (uint16_t)(r[CFG_SIZE + 6] | (r[CFG_SIZE + 7] << 8));
-	if (crc16(r, CFG_SIZE + 6) != crc)
-	{
-		return 0;
-	}
-	*seq_out = rd_seq(r, CFG_SIZE);
-	return 1;
+    const uint8_t *r = (const uint8_t *)addr;
+    unsigned n = 64;
+    if (r[CFG_VER_OFF] != 2 && r[CFG_VER_OFF] != 3) return 0;
+    if ((r[n+4] | (r[n+5]<<8)) != CFG_MAGIC ||
+        crc16(r, n+6) != (r[n+6] | (r[n+7]<<8))) return 0;
+    *seq_out = rd_seq(r,n);
+    return 1;
 }
 
 /* Prueft einen v1-Datensatz (32-Byte-Altformat bis FW 1.2.4). */
@@ -126,25 +154,28 @@ static uint8_t erase_page_num(uint32_t pnum)
 
 uint8_t config_save(void)
 {
-	uint8_t rec[CFG_REC_SIZE];
-	/* Ziel ist immer die andere Page; bei Erstbeschreibung (0xFF) Page A,
-	 * damit ein evtl. Altbestand in Page B unangetastet bleibt. */
-	uint8_t target = (cur_page == 0) ? 1 : 0;
-	uint32_t new_seq = cur_seq + 1;
-	uint16_t crc;
-
-	cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;	/* Layout-Version immer stempeln */
-
-	memcpy(rec, cfg_data, CFG_SIZE);
-	rec[CFG_SIZE + 0] = (uint8_t)(new_seq & 0xFF);
-	rec[CFG_SIZE + 1] = (uint8_t)((new_seq >> 8) & 0xFF);
-	rec[CFG_SIZE + 2] = (uint8_t)((new_seq >> 16) & 0xFF);
-	rec[CFG_SIZE + 3] = (uint8_t)((new_seq >> 24) & 0xFF);
-	rec[CFG_SIZE + 4] = (uint8_t)(CFG_MAGIC & 0xFF);
-	rec[CFG_SIZE + 5] = (uint8_t)(CFG_MAGIC >> 8);
-	crc = crc16(rec, CFG_SIZE + 6);
-	rec[CFG_SIZE + 6] = (uint8_t)(crc & 0xFF);
-	rec[CFG_SIZE + 7] = (uint8_t)(crc >> 8);
+    if(blocked) return 0;
+    uint8_t rec[88];
+    uint8_t target = (cur_page == 0) ? 1 : 0;
+    uint32_t new_seq = cur_seq + 1;
+    unsigned n = 64, total = 72;
+    cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;
+    memcpy(rec,cfg_data,64);
+    if(config_keyed() && user_pin(cfg_data) <= 999999) {
+        uint8_t plain[8] = {0,0,0,'U','S','E','R','1'};
+        memcpy(plain,cfg_data+60,3);
+        rec[CFG_VER_OFF] = 3;
+        memset(rec+60,0xff,3);
+        pin_wrap(credentials.kek,plain,rec+72);
+        pin_wipe(plain,sizeof plain);
+        total = 88;
+    }
+    memcpy(rec+n,&new_seq,4);
+    rec[n+4] = CFG_MAGIC & 255;
+    rec[n+5] = CFG_MAGIC >> 8;
+    uint16_t crc = crc16(rec,n+6);
+    rec[n+6] = crc & 255;
+    rec[n+7] = crc >> 8;
 
 	if (erase_page_num(target ? CFG_PAGE_B_NUM : CFG_PAGE_A_NUM) == 0)
 	{
@@ -152,8 +183,9 @@ uint8_t config_save(void)
 	}
 
 	HAL_FLASH_Unlock();
-	for (uint32_t i = 0; i < CFG_REC_SIZE; i += 8)
+	for (uint32_t pos = 0; pos < total; pos += 8)
 	{
+        uint32_t i = pos < 64 ? pos : (pos == total-8 ? 64 : pos+8);
 		uint64_t dw;
 		memcpy(&dw, &rec[i], 8);
 		if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, page_addr(target) + i, dw) != HAL_OK)
@@ -165,7 +197,7 @@ uint8_t config_save(void)
 	HAL_FLASH_Lock();
 
 	/* Readback-Verifikation */
-	if (memcmp((const void *)page_addr(target), rec, CFG_REC_SIZE) != 0)
+	if (memcmp((const void *)page_addr(target), rec, total) != 0)
 	{
 		return 0;
 	}
@@ -178,6 +210,7 @@ uint8_t config_save(void)
 uint8_t config_load(void)
 {
 	uint32_t seqA = 0, seqB = 0;
+	blocked = 0;
 
 	/* 1) Aktuelles Format (v2) */
 	uint8_t vA = record_valid(CFG_PAGE_A_ADDR, &seqA);
@@ -186,11 +219,26 @@ uint8_t config_load(void)
 	if (vA || vB)
 	{
 		uint8_t use_b = (uint8_t)(vB && (!vA || ((int32_t)(seqB - seqA) > 0)));
-		memcpy(cfg_data, (const void *)page_addr(use_b), CFG_SIZE);
-		cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;
-		cur_page = use_b;
-		cur_seq = use_b ? seqB : seqA;
-		return 1;
+        const uint8_t *selected = (const uint8_t *)page_addr(use_b);
+        const uint8_t *other = (const uint8_t *)page_addr(!use_b);
+        memcpy(cfg_data,selected,CFG_SIZE);
+        cur_page = use_b;
+        cur_seq = use_b ? seqB : seqA;
+        if(selected[CFG_VER_OFF] == 3 && !unlock_pin(selected)) {
+            blocked = 1;
+            return 2;
+        }
+        cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;
+        /* Never rewrite a field unit merely to install the new firmware.
+         * Convert a saved personal PIN only after a device key is present. */
+        if(config_keyed() && user_pin(cfg_data) <= 999999) {
+            if(selected[CFG_VER_OFF] == 2) {
+                if(config_save()) (void)config_save();
+            } else if(other[CFG_VER_OFF] == 2 && user_pin(other) <= 999999) {
+                (void)config_save();
+            }
+        }
+        return 1;
 	}
 
 	/* 2) Migration v1 -> v2: Datensatz im 32-Byte-Format (FW <= 1.2.4)?
@@ -244,18 +292,27 @@ uint8_t config_load(void)
 	cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;
 	cur_page = 0xFF;
 	cur_seq = 0;
+    for(unsigned i=0;i<88;i++) {
+        if(((const uint8_t *)CFG_PAGE_A_ADDR)[i]!=0xff || ((const uint8_t *)CFG_PAGE_B_ADDR)[i]!=0xff) {
+            blocked=1; /* Unknown/corrupt calibration: never overwrite it with defaults. */
+            break;
+        }
+    }
 	return 0;
 }
 
 uint8_t config_factory_reset(void)
 {
-	uint8_t ok = erase_page_num(CFG_PAGE_A_NUM);
-	ok = (uint8_t)(ok & erase_page_num(CFG_PAGE_B_NUM));
-	memset(cfg_data, 0xFF, CFG_SIZE);
-	cfg_data[CFG_VER_OFF] = CFG_LAYOUT_V;
-	cur_page = 0xFF;
-	cur_seq = 0;
-	return ok;
+    /* Preserve pressure, zero, DAC, fluid, capacity, curve and filtering.
+     * Commit on the other page. Never erase the last valid calibration. */
+    uint8_t previous[CFG_SIZE];
+    memcpy(previous,cfg_data,CFG_SIZE);
+    memset(cfg_data+30,0xff,2);
+    memset(cfg_data+CFG_NAME_OFF,0xff,24);
+    memset(cfg_data+60,0xff,4);
+    if(config_save()) return 1;
+    memcpy(cfg_data,previous,CFG_SIZE);
+    return 0;
 }
 
 void config_nmi_recover(uint32_t fail_addr)
@@ -263,7 +320,7 @@ void config_nmi_recover(uint32_t fail_addr)
 	uintptr_t fa = fail_addr;
 	if ((fa >= CFG_PAGE_A_ADDR) && (fa < (CFG_PAGE_B_ADDR + CFG_PAGE_SIZE)))
 	{
-		erase_page_num((fa >= CFG_PAGE_B_ADDR) ? CFG_PAGE_B_NUM : CFG_PAGE_A_NUM);
+		/* Do not erase a possibly unique calibration in an exception handler. */
 		NVIC_SystemReset();
 	}
 }

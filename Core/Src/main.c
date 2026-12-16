@@ -366,7 +366,12 @@ int main(void)
 
   //Konfiguration aus dem Flash laden (Zwei-Pages-Ping-Pong mit CRC,
   //inkl. einmaliger Migration des Altformats aus Page 63)
-  config_load();
+  const uint32_t pin_uid[] = { *(volatile uint32_t *)UID_BASE,
+      *(volatile uint32_t *)(UID_BASE+4), *(volatile uint32_t *)(UID_BASE+8) };
+  if (!config_pin_init((const uint8_t *)0x08007800UL, (const uint8_t *)0x08007000UL,
+                       (const uint8_t *)pin_uid) || config_load() == 2) {
+      Error_Handler(); /* Never replace a broken key with the public PIN. */
+  }
 
   uint8_t EEPROM_result = check_dac_EEPROM();
 
@@ -1112,8 +1117,7 @@ int main(void)
 	  		{
 	  			freset_pending = 0;
 	  			freset_ok = 0;
-	  			config_factory_reset();
-	  			led_factory_pattern();	/* erst loeschen, dann quittieren */
+				if (config_factory_reset()) led_factory_pattern();
 	  			__disable_irq();
 	  			NVIC_SystemReset();
 	  		}

@@ -120,7 +120,7 @@ static void ble_send_lin(void)
  *   CAP <1..255>   Tankkapazität (Liter) setzen
  *   INST <0..15>   Instanz setzen
  *   NAME <text>    Sensor-/BLE-Namen setzen; NAME (ohne Arg) fragt ihn ab
- *   FACTORYRESET   Config löschen und neu starten
+ *   RESETCOMM      Kommunikation und PIN zuruecksetzen, Messdaten behalten
  *   DFU            in den Bootloader/Update-Modus wechseln
  */
 void ble_handle_command(const uint8_t *data, uint16_t len)
@@ -325,7 +325,7 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 			 * Handy die Verbindung halten kann - im laufenden Betrieb verlor
 			 * sie das Rennen gegen den Auto-Reconnect und brach mittendrin
 			 * ab (Modul-Bonds blieben stehen -> Kopplungs-Sackgasse). */
-			set_pin_eeprom(pp);
+			if (!set_pin_eeprom(pp)) { BLE_SendString("ERR PIN\n"); return; }
 			BLE_SendString("OK PIN\n");
 			HAL_Delay(300);		/* Antwort noch ueber die Luft lassen */
 			__disable_irq();
@@ -340,14 +340,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 	{
 		bonds_req = 1;	/* Antwort (BONDS;<n>;SEC=<s>) kommt asynchron */
 	}
-	else if (strncasecmp(cmd, "FACTORYRESET", 12) == 0)
+	else if ((strncasecmp(cmd, "FACTORYRESET", 12) == 0) || (strcasecmp(cmd, "RESETCOMM") == 0))
 	{
-		/* Kompletten Config loeschen und neu starten (Adresse 0x21,
-		 * unkalibriert, kein Name). Der BLE-Modulname faellt beim naechsten
-		 * Boot per Namensabgleich auf "LevelSense-<UID>" zurueck. */
+		if (!config_factory_reset()) { BLE_SendString("ERR FACTORYRESET\n"); return; }
 		BLE_SendString("OK FACTORYRESET\n");
 		HAL_Delay(100);
-		config_factory_reset();
 		led_factory_pattern();	/* Quittung: rot, gruen, blau, weiss */
 		__disable_irq();
 		NVIC_SystemReset();

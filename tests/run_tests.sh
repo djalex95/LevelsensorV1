@@ -26,7 +26,7 @@ run() {
 # Der Config-Store ist variantenneutral; die Variante 1001 wird nur
 # eingebunden, weil app_types.h die Werksvorgaben von dort holt.
 $CC $CFLAGS -DHW_VARIANT=1001 -ICore/Inc -ICore/Inc/variants/1001 \
-	-o "$OUT/test_config_store" tests/test_config_store.c
+	-o "$OUT/test_config_store" tests/test_config_store.c Core/Src/pin_crypto.c Core/Src/sensor_aes.c
 run "config_store" "$OUT/test_config_store"
 
 # OTP-Slot-Logik (hw_otp.h) - variantenneutral, arbeitet auf RAM-Puffern.

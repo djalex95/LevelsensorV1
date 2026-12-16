@@ -1,5 +1,7 @@
 # Inbetriebnahme CAN-Füllstandsensor
 
+> Lokaler Stand 2.3.0. Vor Arbeiten an Feldgeräten [Kalibrierung, PIN und Abnahme](FELDTEST.md) beachten. Alte PDFs beschreiben den bisherigen Werksreset.
+
 ## 1. Anschluss
 
 Sensor an den NMEA2000-Bus anschließen (250 kbit/s, Bus an beiden Enden terminiert) und versorgen. Die LED pulsiert im Messmodus farbig (rot = leer → blau → grün = voll). Zur Kontrolle am PC: PCAN-USB anstecken und `nmea2000_gui.py` starten → „Verbinden" – Füllstand und Temperatur müssen erscheinen.

@@ -22,7 +22,7 @@ Ablauf beim Verbinden:
 
 Ab Firmware 2.0.0 ist die BLE-Schnittstelle mit **Static-Passkey-Pairing +
 Bonding** gesichert: beim ersten Verbinden fragt das Betriebssystem die
-6-stellige Kopplungs-PIN ab (Werks-PIN **123123**, per `PIN`-Kommando
+6-stellige Kopplungs-PIN ab (Werks-PIN laut Etikett, bei Altgeräten **123123**, per `PIN`-Kommando
 änderbar). Danach ist das Gerät gekoppelt und verbindet ohne erneute
 Eingabe. Firmware bis 1.3.0 läuft unverschlüsselt (siehe Hinweis unten).
 
@@ -105,7 +105,7 @@ ERR ?             unbekanntes Kommando
 | `FILT n` | Filterstärke setzen: Anteil des alten Werts in Promille (0 = aus, 900 ≈ 1 s Zeitkonstante bei 100 ms Messtakt) | `OK FILT n` / `ERR FILT` |
 | `PIN dddddd` | Kopplungs-PIN ändern (genau 6 Ziffern). Der **Sensor startet neu** und provisioniert das Funkmodul beim Boot mit der neuen PIN (löscht dabei alle Kopplungen) – jedes Gerät koppelt sich beim nächsten Verbinden mit der neuen PIN neu | `OK PIN`, dann Neustart |
 | `BONDS` | Diagnose: Anzahl der im Modul gespeicherten Kopplungen, letzter Security-Status (0 = wiedererkannt, 1 = neu gekoppelt, 255 = noch keiner) sowie die Modul-Firmware-Version als zweite Zeile `MODFW;x.y.z`. `ERR BONDS st=255` = Kommando von dieser Modul-Firmware nicht unterstützt | `BONDS;<n>;SEC=<s>` + `MODFW;…` / `ERR BONDS …` |
-| `FACTORYRESET` | Werksreset: löscht Kalibrierung (100 % + Nullpunkt), Glättung, Tankform, Instanz, Name, gespeicherte Adresse sowie Kopplungs-PIN und alle Kopplungen; Sensor startet neu (BLE-Name wieder `LevelSense-<UID>`, PIN wieder 123123) | `OK FACTORYRESET`, dann Neustart |
+| RESETCOMM | Ab 2.3.0 Kommunikationsreset mit Erhalt der Kalibrierung und Tankdaten. FACTORYRESET ist in 2.3.0 ein Alias, bei älterer Firmware jedoch destruktiv. | OK FACTORYRESET und Neustart oder ERR FACTORYRESET |
 | `NAME text` | BLE-Modulnamen dauerhaft ändern (max. 20 Zeichen) | `OK NAME`, danach **startet das Modul neu** und die Verbindung trennt sich |
 | `DFU` | in den Firmware-Update-Modus wechseln | `OK DFU`, dann Neustart → Bootloader (siehe `../Bootloader/DESIGN.md`) |
 
@@ -369,3 +369,5 @@ Verbindung: `Senden unterdrueckt` für den ersten abgewiesenen Versuch und
 `DATA_REQ` für die ersten tatsächlich abgeschickten Nutzdaten, mit deren
 Länge im Nutzbyte. Zusammen zeigen sie in einer Zeile, ob die Reihenfolge
 stimmt.
+
+Ab 2.3.0 erfordert das Setzen einer neuen PIN einen über SWD eingerichteten Geräteschlüssel. Bei ERR PIN bleibt die Kopplung erhalten. Siehe [Feldtest](FELDTEST.md).

@@ -14,8 +14,8 @@
  * Release laeuft. Zur Freigabe das Suffix entfernen, die Nummer festlegen
  * (Fehlerkorrektur -> Z, neue Funktion -> Y) und erst dann taggen. Die CI
  * bricht ab, wenn zum Tag noch ein Suffix darin steht. */
-#define FW_VERSION       "2.2.2-dev"
-#define FW_VERSION_DATE  "2026-08-21"
+#define FW_VERSION       "2.3.0"
+#define FW_VERSION_DATE  "2026-12-16"
 
 /* Kombinierte Anzeige, z. B. "1.2.0 (2026-07-07)". */
 #define FW_VERSION_STR   FW_VERSION " (" FW_VERSION_DATE ")"

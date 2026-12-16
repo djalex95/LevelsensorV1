@@ -211,8 +211,8 @@ void get_pin_eeprom(char *buf)
 
 	if (v > 999999UL)
 	{
-		strcpy(buf, SENSOR_PIN_DEFAULT);
-		return;
+		v = config_factory_pin();
+		if (v > 999999UL) { strcpy(buf, SENSOR_PIN_DEFAULT); return; }
 	}
 	for (int i = 5; i >= 0; i--)
 	{
@@ -222,9 +222,12 @@ void get_pin_eeprom(char *buf)
 	buf[6] = '\0';
 }
 
-void set_pin_eeprom(const char *pin6)
+uint8_t set_pin_eeprom(const char *pin6)
 {
 	uint32_t v = 0;
+    if (!config_keyed()) return 0;
+    uint8_t old[4];
+    memcpy(old,cfg_data+60,4);
 
 	for (int i = 0; i < 6; i++)
 	{
@@ -238,5 +241,7 @@ void set_pin_eeprom(const char *pin6)
 	 * inklusive Bond-Loeschung, damit alte Kopplungen nicht weiterhin
 	 * ohne die neue PIN hineinkommen. Ein config_save fuer beides. */
 	cfg_data[CFG_SECPROV_OFF] = 0xFF;
-	config_save();
+    if (config_save()) return 1;
+    memcpy(cfg_data+60,old,4);
+    return 0;
 }
