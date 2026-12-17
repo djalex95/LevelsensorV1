@@ -80,7 +80,11 @@ uint32_t config_factory_pin(void);
 uint8_t config_keyed(void);
 /* Six digits, optionally followed by space + 32 hex digits from a phone CSPRNG. */
 uint8_t config_set_pin(const char *args);
-/* Reset communication and PIN only. Calibration and tank parameters survive. */
+/* Only the explicit developer command clears zero and full scale.
+ * All scopes preserve factory DAC calibration and the production key. */
+typedef enum { RESET_COMM, RESET_TANK, RESET_USER, RESET_DEVELOPER } reset_scope;
+uint8_t config_reset(reset_scope scope);
+/* CAN, button and legacy BLE commands remain communication-only. */
 uint8_t config_factory_reset(void);
 
 #endif /* INC_CONFIG_STORE_H_ */

@@ -40,6 +40,10 @@ Tank voll füllen, kurz warten, dann: **Lang** (grün) → **1× kurz** (gelb) �
 Die Kalibrierung bleibt erhalten – auch nach Stromausfall und
 Firmware-Update.
 
+## Zurücksetzen in der App
+
+Ab Firmware 2.3.1-rc.2 und Test-App Build 39 stehen unter Wartung → Zurücksetzen getrennte Funktionen für Kommunikation und Tankdaten zur Verfügung. Die normalen Werkseinstellungen erhalten die Kalibrierung. Nur der vollständige Entwicklerreset entfernt zusätzlich den 100-%-Wert und den Nullpunkt. Die DAC-Werkskalibrierung bleibt erhalten. [Übersicht und Testablauf](RESET_BLE_RC2.md)
+
 ## 4a. Werksreset am Sensor
 
 Im Setup **3× kurz** (rot) → **Lang**. Danach blinkt die LED **5 Sekunden

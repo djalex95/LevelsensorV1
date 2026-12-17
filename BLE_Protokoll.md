@@ -105,6 +105,9 @@ ERR ?             unbekanntes Kommando
 | `FILT n` | Filterstärke setzen: Anteil des alten Werts in Promille (0 = aus, 900 ≈ 1 s Zeitkonstante bei 100 ms Messtakt) | `OK FILT n` / `ERR FILT` |
 | `PIN dddddd` | Kopplungs-PIN ändern (genau 6 Ziffern). Der **Sensor startet neu** und provisioniert das Funkmodul beim Boot mit der neuen PIN (löscht dabei alle Kopplungen) – jedes Gerät koppelt sich beim nächsten Verbinden mit der neuen PIN neu | `OK PIN`, dann Neustart |
 | `BONDS` | Diagnose: Anzahl der im Modul gespeicherten Kopplungen, letzter Security-Status (0 = wiedererkannt, 1 = neu gekoppelt, 255 = noch keiner) sowie die Modul-Firmware-Version als zweite Zeile `MODFW;x.y.z`. `ERR BONDS st=255` = Kommando von dieser Modul-Firmware nicht unterstützt | `BONDS;<n>;SEC=<s>` + `MODFW;…` / `ERR BONDS …` |
+| RESETTANK | Nur bei RST=1. Tankdaten und Filter zurücksetzen, Kopplung und Kalibrierung behalten | OK RESETTANK oder ERR RESETTANK |
+| RESETUSER | Nur bei RST=1. Tankdaten und Kommunikation zurücksetzen, Kalibrierung behalten | OK RESETUSER oder ERR RESETUSER |
+| RESETFULL CONFIRM | Nur bei RST=1. Entwicklerfunktion, zusätzlich 100 % und Nullpunkt löschen. DAC, OTP und Werks-PIN bleiben erhalten | OK RESETFULL oder ERR RESETFULL |
 | RESETCOMM | Ab 2.3.0 Kommunikationsreset mit Erhalt der Kalibrierung und Tankdaten. FACTORYRESET ist in 2.3.0 ein Alias, bei älterer Firmware jedoch destruktiv. | OK FACTORYRESET und Neustart oder ERR FACTORYRESET |
 | `NAME text` | BLE-Modulnamen dauerhaft ändern (max. 20 Zeichen) | `OK NAME`, danach **startet das Modul neu** und die Verbindung trennt sich |
 | `DFU` | in den Firmware-Update-Modus wechseln | `OK DFU`, dann Neustart → Bootloader (siehe `../Bootloader/DESIGN.md`) |

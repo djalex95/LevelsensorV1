@@ -234,6 +234,42 @@ int main(void)
 	for(unsigned i=0;i<16;i++) key[16+i]=(uint8_t)i;
 	const uint8_t wrapped[]={0x5d,0xe7,0x05,0x6d,0x5d,0x63,0x54,0x60,0x3d,0x14,0x81,0x15,0x51,0xe1,0xea,0x89};
 	memcpy(key+32,wrapped,16);
+    /* Reset scopes, with a specific DAC, personal PIN, filter and instance. */
+    cfg_data[30]=42; cfg_data[31]=9;
+    memcpy(cfg_data+33,"Probe",6);
+    cfg_data[57]=85; cfg_data[59]=CFG_FIELD_MAGIC;
+    CHECK(config_set_pin("000007 00112233445566778899aabbccddeeff"));
+    uint8_t reset_before[64], snapshot[4096];
+    memcpy(reset_before,cfg_data,64); memcpy(snapshot,PAGE_A,4096);
+    CHECK(!config_reset((reset_scope)99));
+    for (int scope=RESET_COMM;scope<=RESET_DEVELOPER;scope++) {
+        for(int stop=0;stop<(scope==RESET_TANK ? 13 : 9);stop++) {
+            memcpy(PAGE_A,snapshot,4096);
+            CHECK(config_load()==1);
+            fail_after=stop;
+            CHECK(!config_reset((reset_scope)scope) && !memcmp(cfg_data,reset_before,64));
+            fail_after=-1;
+            CHECK(config_load()==1 && !memcmp(cfg_data,reset_before,64));
+        }
+        memcpy(PAGE_A,snapshot,4096);
+        CHECK(config_load()==1 && config_reset((reset_scope)scope));
+        CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
+        CHECK(!memcmp(cfg_data+8,reset_before+8,9));
+        CHECK(!memcmp(cfg_data,scope==RESET_DEVELOPER ? empty : reset_before,8));
+        if(scope==RESET_TANK) {
+            CHECK(!memcmp(cfg_data+30,reset_before+30,27) && !memcmp(cfg_data+60,reset_before+60,4));
+            CHECK(user_pin(cfg_data)==7 && field_active);
+        } else {
+            CHECK(!memcmp(cfg_data+30,empty,2) && !memcmp(cfg_data+33,empty,24));
+            CHECK(!memcmp(cfg_data+60,empty,4) && !field_active);
+        }
+        if(scope!=RESET_COMM) {
+            CHECK(cfg_data[17]==1 && cfg_data[18]==100 && cfg_data[59]==255);
+            for(unsigned i=0;i<11;i++) CHECK(cfg_data[19+i]==i*10);
+        } else CHECK(!memcmp(cfg_data+17,reset_before+17,13) && !memcmp(cfg_data+57,reset_before+57,3));
+    }
+    memcpy(PAGE_A,saved,4096);
+    CHECK(config_load()==1);
     /* Field unit, BLE only. Simulate every failed doubleword including commit. */
     const char *args="000007 00112233445566778899aabbccddeeff";
     CHECK(!config_set_pin("000007"));

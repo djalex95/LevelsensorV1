@@ -80,7 +80,7 @@ void ble_send_status(void)
 
 	int cal = (EEPROM_values.calib_available == 0x00) ? 1 : 0;
 
-	snprintf(line, sizeof(line), "STAT;L=%d.%d;T=%s%d.%02d;F=%d;C=%d;I=%d;CAL=%d;V=%s;HWV=%s;E=%u;P=%ld\n",
+	snprintf(line, sizeof(line), "STAT;L=%d.%d;T=%s%d.%02d;F=%d;C=%d;I=%d;CAL=%d;V=%s;HWV=%s;E=%u;P=%ld;RST=1\n",
 			 p_int, p_frac, tsign, ta / 100, ta % 100,
 			 dev_info_par.fluidType, dev_info_par.cap, dev_info_par.devInstance, cal,
 			 FW_VERSION, hw_id_str, (unsigned)error_mode, (long)press_unfilt);
@@ -322,7 +322,24 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 	{
 		bonds_req = 1;	/* Antwort (BONDS;<n>;SEC=<s>) kommt asynchron */
 	}
-	else if ((strncasecmp(cmd, "FACTORYRESET", 12) == 0) || (strcasecmp(cmd, "RESETCOMM") == 0))
+    else if (!strcmp(cmd,"RESETTANK") || !strcmp(cmd,"RESETUSER") ||
+             !strcmp(cmd,"RESETFULL CONFIRM"))
+    {
+        reset_scope scope = !strcmp(cmd,"RESETTANK") ? RESET_TANK :
+                            !strcmp(cmd,"RESETUSER") ? RESET_USER : RESET_DEVELOPER;
+        const char *name = scope == RESET_TANK ? "RESETTANK" :
+                           scope == RESET_USER ? "RESETUSER" : "RESETFULL";
+        uint8_t ok = ble_connected && ble_sec_state<=1 && len<sizeof cmd
+                     && strlen(cmd)==n && config_reset(scope);
+        snprintf(resp,sizeof resp,"%s %s\n",ok ? "OK" : "ERR",name);
+        BLE_SendString(resp);
+        if (!ok) return;
+        HAL_Delay(300);
+        led_factory_pattern();
+        __disable_irq();
+        NVIC_SystemReset();
+    }
+    else if (!strcasecmp(cmd, "FACTORYRESET") || !strcasecmp(cmd, "RESETCOMM"))
 	{
 		if (!config_factory_reset()) { BLE_SendString("ERR FACTORYRESET\n"); return; }
 		BLE_SendString("OK FACTORYRESET\n");

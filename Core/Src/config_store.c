@@ -384,22 +384,39 @@ uint8_t config_set_pin(const char *args)
     return ok;
 }
 
-uint8_t config_factory_reset(void)
+uint8_t config_reset(reset_scope scope)
 {
-    /* Preserve pressure, zero, DAC, fluid, capacity, curve and filtering.
-     * Commit on the other page. Never erase the last valid calibration. */
+    if (blocked || (unsigned)scope > RESET_DEVELOPER) return 0;
     uint8_t previous[CFG_SIZE];
     memcpy(previous,cfg_data,CFG_SIZE);
-    memset(cfg_data+30,0xff,2);
-    memset(cfg_data+CFG_NAME_OFF,0xff,24);
-    memset(cfg_data+60,0xff,4);
-    if(config_save()) {
+    if (scope != RESET_COMM) {
+        /* Explicit tank defaults: lazy initialization on boot would also
+         * reset the NMEA instance. Leave bytes 8..16 (DAC) untouched. */
+        cfg_data[17]=1;
+        cfg_data[18]=100;
+        for(unsigned i=0;i<11;i++) cfg_data[19+i]=(uint8_t)(10*i);
+        memset(cfg_data+CFG_FILT_OFF,0xff,3);
+    }
+    if (scope != RESET_TANK) {
+        memset(cfg_data+30,0xff,2);
+        memset(cfg_data+CFG_NAME_OFF,0xff,CFG_NAME_LEN);
+        memset(cfg_data+CFG_PIN_OFF,0xff,4);
+    }
+    if (scope == RESET_DEVELOPER) memset(cfg_data,0xff,8);
+    /* One verified commit on the inactive page, even for combined resets. */
+    uint8_t ok=config_save();
+    if (!ok) memcpy(cfg_data,previous,CFG_SIZE);
+    else if (scope != RESET_TANK) {
         field_active=0;
         pin_wipe(field_seed,sizeof field_seed);
-        return 1;
     }
-    memcpy(cfg_data,previous,CFG_SIZE);
-    return 0;
+    pin_wipe(previous,sizeof previous);
+    return ok;
+}
+
+uint8_t config_factory_reset(void)
+{
+    return config_reset(RESET_COMM);
 }
 
 void config_nmi_recover(uint32_t fail_addr)

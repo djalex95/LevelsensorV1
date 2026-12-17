@@ -185,6 +185,7 @@ static void ble_dispatch(uint8_t cmd, const uint8_t *payload, uint16_t len)
 
 	case CMD_DISCONNECT_IND:
 		ble_connected = 0;
+		ble_sec_state = 0xFF;
 		ble_channel_open = 0;
 		break;
 
@@ -210,7 +211,7 @@ static void ble_dispatch(uint8_t cmd, const uint8_t *payload, uint16_t len)
 	case CMD_DATA_IND:
 		/* Payload = BTMAC(6) + RSSI(1) + Nutzdaten. Nur die Nutzdaten übernehmen,
 		 * und nur wenn die Hauptschleife das letzte Paket abgeholt hat. */
-		if (!ble_data_ready && len > 7 && (uint16_t)(len - 7) <= BLE_MAX_PAYLOAD)
+		if (ble_connected && ble_channel_open && ble_sec_state <= 1 && !ble_data_ready && len > 7 && (uint16_t)(len - 7) <= BLE_MAX_PAYLOAD)
 		{
 			memcpy(ble_data_buf, payload + 7, len - 7);
 			ble_data_len = len - 7;
@@ -345,7 +346,7 @@ uint8_t BLE_SendData(const uint8_t *data, uint16_t len)
 	 * sendet, laesst das Modul (FW 1.0.0) mit CMD_ERROR_IND neu starten und
 	 * bringt damit jede Kopplung um. ble_sec_state != 0xFF heisst: das Modul
 	 * hat CMD_SECURITY_IND gemeldet, die Verbindung ist verschluesselt. */
-	if (!ble_channel_open || (ble_sec_state == 0xFF))
+	if (!ble_channel_open || ble_sec_state > 1)
 	{
 		if (ble_tx_log_blocked)
 		{
