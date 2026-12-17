@@ -8,6 +8,8 @@
 #include "ble_app.h"
 #include "app_types.h"
 #include "app_config.h"
+#include "ble.h"
+#include "pin_crypto.h"
 #include "config_store.h"
 #include "dfu_common.h"
 #include "version.h"
@@ -65,7 +67,7 @@ void ble_desired_name(char *buf)
  */
 void ble_send_status(void)
 {
-	char line[112];
+	char line[128];
 
 	/* percent_val: 100,00 % = 10000 */
 	int p_int = percent_val / 100;
@@ -303,39 +305,19 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 			BLE_SendString("ERR FILT\n");
 		}
 	}
-	else if (strncasecmp(cmd, "PIN ", 4) == 0)
-	{
-		/* Kopplungs-PIN (Static Passkey) aendern: genau 6 Ziffern. Die
-		 * Provisionierungs-Kette schreibt die PIN ins Modul, loescht alle
-		 * Bonds (alte Kopplungen kaemen sonst ohne neue PIN weiter hinein)
-		 * und startet das Modul neu - die Verbindung trennt sich dabei. */
-		const char *pp = cmd + 4;
-		uint8_t ok = (strlen(pp) == BLE_PIN_LEN);
-		for (int i = 0; ok && (i < BLE_PIN_LEN); i++)
-		{
-			if ((pp[i] < '0') || (pp[i] > '9'))
-			{
-				ok = 0;
-			}
-		}
-		if (ok)
-		{
-			/* PIN speichern (loescht den SECPROV-Marker) und den SENSOR neu
-			 * starten: beim Boot laeuft die Provisionierungs-Kette, BEVOR ein
-			 * Handy die Verbindung halten kann - im laufenden Betrieb verlor
-			 * sie das Rennen gegen den Auto-Reconnect und brach mittendrin
-			 * ab (Modul-Bonds blieben stehen -> Kopplungs-Sackgasse). */
-			if (!set_pin_eeprom(pp)) { BLE_SendString("ERR PIN\n"); return; }
-			BLE_SendString("OK PIN\n");
-			HAL_Delay(300);		/* Antwort noch ueber die Luft lassen */
-			__disable_irq();
-			NVIC_SystemReset();
-		}
-		else
-		{
-			BLE_SendString("ERR PIN\n");
-		}
-	}
+    else if (!strncasecmp(cmd,"PIN ",4) || !strncasecmp(cmd,"PINSET ",7))
+    {
+        unsigned offset = cmd[3]==' ' ? 4 : 7;
+        unsigned expected = offset==4 ? 6 : 39;
+        uint8_t ok = ble_connected && ble_sec_state<=1 && len<sizeof cmd
+            && n==offset+expected && strlen(cmd)==n && config_set_pin(cmd+offset);
+        pin_wipe(cmd,sizeof cmd);
+        if(!ok) { BLE_SendString("ERR PIN\n"); return; }
+        BLE_SendString("OK PIN\n");
+        HAL_Delay(300);
+        __disable_irq();
+        NVIC_SystemReset();
+    }
 	else if ((strncasecmp(cmd, "BONDS", 5) == 0) && (cmd[5] == '\0'))
 	{
 		bonds_req = 1;	/* Antwort (BONDS;<n>;SEC=<s>) kommt asynchron */

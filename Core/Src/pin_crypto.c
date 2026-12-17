@@ -62,7 +62,18 @@ bool pin_prepare(const uint8_t page[48], const uint8_t uid[12], pin_mail *out) {
     return true;
 }
 
-/* Page 5 may override the factory value, never the device key on page 6. */
+/* Local record only. This does not provision a production key. */
+bool pin_field_key(const uint8_t seed[16], const uint8_t uid[12], uint8_t key[16]) {
+    unsigned i=1;
+    while(i<16 && seed[i]==seed[0]) i++;
+    if(i==16) return false;
+    memcpy(key,"FLD1",4);
+    memcpy(key+4,uid,12);
+    block(seed,key,false);
+    return true;
+}
+
+/* LevelSense page 14 may override the factory value on page 15. */
 bool pin_resolve(const uint8_t page[48], const uint8_t extra[16], const uint8_t uid[12], pin_mail *out) {
     if(!pin_prepare(page,uid,out)) return false;
     uint8_t erased=255;

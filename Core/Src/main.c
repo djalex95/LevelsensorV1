@@ -637,6 +637,7 @@ int main(void)
 		if(ble_data_ready != 0)
 		{
 			ble_handle_command(ble_data_buf, ble_data_len);
+			memset(ble_data_buf,0,sizeof ble_data_buf);
 			ble_data_ready = 0;		/* Puffer wieder freigeben */
 		}
 

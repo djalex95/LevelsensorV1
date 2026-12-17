@@ -1,6 +1,6 @@
 # CAN Füllstandsensor BLE (STM32G0B1)
 
-> Lokaler Stand 2.3.0. Vor Arbeiten an Feldgeräten [Kalibrierung, PIN und Abnahme](FELDTEST.md) beachten. Alte PDFs beschreiben den bisherigen Werksreset.
+> Lokaler BLE-Teststand 2.3.1. Vor Arbeiten an Feldgeräten [Kalibrierung, PIN und Abnahme](FELDTEST.md) beachten. Alte PDFs beschreiben den bisherigen Werksreset.
 
 Füllstandsensor für NMEA2000-Netzwerke (Marine) auf Basis eines STM32G0B1KB.
 Misst den Druck per I2C-Sensor, gibt den Füllstand über NMEA2000 (FDCAN),

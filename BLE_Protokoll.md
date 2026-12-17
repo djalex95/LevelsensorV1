@@ -79,7 +79,7 @@ ERR LIN           Kennlinie ungültig (nicht 0..100 oder nicht steigend)
 ERR CAL100 nodruck  Kalibrierung nicht möglich (kein Druck anliegend)
 ERR CAL0 range    Nullpunkt außerhalb ±30 mBar (Sensor prüfen)
 ERR FILT          Filterwert ungültig (erlaubt: 0..990)
-ERR PIN           PIN ungültig (genau 6 Ziffern nötig)
+ERR PIN           Eingabe, Kopplung, Schlüssel oder Speichervorgang ungültig
 ERR BONDS         Bond-Tabelle nicht lesbar
 ERR ?             unbekanntes Kommando
 ```
@@ -370,4 +370,4 @@ Verbindung: `Senden unterdrueckt` für den ersten abgewiesenen Versuch und
 Länge im Nutzbyte. Zusammen zeigen sie in einer Zeile, ob die Reihenfolge
 stimmt.
 
-Ab 2.3.0 erfordert das Setzen einer neuen PIN einen über SWD eingerichteten Geräteschlüssel. Bei ERR PIN bleibt die Kopplung erhalten. Siehe [Feldtest](FELDTEST.md).
+2.3.0 benötigt für neue PINs einen Produktionsschlüssel. Ab 2.3.1 sendet die App nach erfolgreicher Kopplung bei jeder PIN-Änderung einmalig `PINSET dddddd hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh`. Die sechs Ziffern und 16 zufälligen Bytes in Hex müssen in dieselbe Nachricht passen (mit Modulheader und LF 48 Bytes). Nur bei `OK PIN` die alte Kopplung entfernen. Bei `ERR PIN` bleibt sie erhalten. Kein automatischer Rückfall auf das alte Kommando. Mit vorhandenem Schlüssel oder aktivem v4-Datensatz ist `PIN dddddd` weiterhin möglich. Beide Befehle vertraulich behandeln. Siehe [Feldtest](FELDTEST.md).

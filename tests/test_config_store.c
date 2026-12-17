@@ -234,6 +234,52 @@ int main(void)
 	for(unsigned i=0;i<16;i++) key[16+i]=(uint8_t)i;
 	const uint8_t wrapped[]={0x5d,0xe7,0x05,0x6d,0x5d,0x63,0x54,0x60,0x3d,0x14,0x81,0x15,0x51,0xe1,0xea,0x89};
 	memcpy(key+32,wrapped,16);
+    /* Field unit, BLE only. Simulate every failed doubleword including commit. */
+    const char *args="000007 00112233445566778899aabbccddeeff";
+    CHECK(!config_set_pin("000007"));
+    CHECK(!config_set_pin("00000X 00112233445566778899aabbccddeeff"));
+    CHECK(!config_set_pin("000007 00112233445566778899aabbccddeefZ"));
+    CHECK(!config_set_pin("000007 00000000000000000000000000000000"));
+    CHECK(memcmp(saved,PAGE_A,4096)==0);
+    for(int stop=0;stop<13;stop++){
+        fail_after=stop;
+        CHECK(!config_set_pin(args));
+        fail_after=-1;
+        CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
+        CHECK(!field_active && user_pin(cfg_data)==0xffffff && !memcmp(cal,cfg_data,30));
+    }
+    CHECK(config_set_pin(args));
+    CHECK(PAGE_B[32]==4 && user_pin(PAGE_B)==0xffffff);
+    CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
+    CHECK(user_pin(cfg_data)==7 && field_active && !memcmp(cal,cfg_data,30));
+    CHECK(config_save() && PAGE_A[32]==4 && user_pin(PAGE_A)==0xffffff);
+    for(int stop=0;stop<13;stop++) {
+        fail_after=stop;
+        CHECK(!config_set_pin("654321 fedcba9876543210fedcba9876543210"));
+        fail_after=-1;
+        CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
+        CHECK(user_pin(cfg_data)==7 && !memcmp(cal,cfg_data,30));
+    }
+    CHECK(config_set_pin("654321 fedcba9876543210fedcba9876543210"));
+    CHECK(config_load()==1 && user_pin(cfg_data)==654321);
+    uid[0]^=1;
+    CHECK(config_pin_init(empty,empty,uid) && config_load()==2 && !config_save());
+    uid[0]^=1;
+    CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
+    PAGE_B[88]^=1;
+    CHECK(config_load()==2 && !config_set_pin(args));
+    PAGE_B[88]^=1;
+    CHECK(config_load()==1 && config_factory_reset());
+    CHECK(config_load()==1 && !field_active && user_pin(cfg_data)==0xffffff);
+    CHECK(!memcmp(cal,cfg_data,30) && config_factory_pin()==UINT32_MAX);
+    CHECK(config_set_pin(args));
+    CHECK(config_pin_init(key,empty,uid) && config_load()==1);
+    CHECK(user_pin(cfg_data)==7 && PAGE_A[32]==3 && PAGE_B[32]==3);
+    CHECK(config_set_pin(args) && config_load()==1 && config_factory_pin()==123);
+    CHECK(config_set_pin("004321") && config_load()==1 && user_pin(cfg_data)==4321);
+    CHECK(!memcmp(cal,cfg_data,30));
+    memcpy(PAGE_A,saved,4096);
+    CHECK(config_pin_init(empty,empty,uid) && config_load()==1);
 	/* Legacy personal PIN. */
 	cfg_data[60]=7; cfg_data[61]=0; cfg_data[62]=0;
 	CHECK(config_save());

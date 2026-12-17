@@ -53,7 +53,7 @@
  * ASCII-Ziffer - so wird eine frueher an 57..62 gespeicherte BLE-PIN oder
  * ein geloeschter/genullter Altbestand nie als gueltiger Wert gelesen. */
 #define CFG_FIELD_MAGIC 0xA7
-/* v3 on flash: PIN bytes erased, wrapped value at 72..87, commit at 64..71. */
+/* v3/v4: wrapped PIN at 72..87, v4 field seed at 88..103, commit at 64..71. */
 #define CFG_SECPROV_OFF   63      /* Marker: BLE-Sicherheit einmalig provisioniert */
 /* Wert je Sicherheits-Generation geaendert (0xA5 -> 0x5A -> 0xB5): steht ein
  * ANDERER Wert im Config, provisioniert der Boot-Abgleich einmalig neu.
@@ -78,6 +78,8 @@ void config_nmi_recover(uint32_t fail_addr);
 uint8_t config_pin_init(const uint8_t page[48], const uint8_t extra[16], const uint8_t uid[12]);
 uint32_t config_factory_pin(void);
 uint8_t config_keyed(void);
+/* Six digits, optionally followed by space + 32 hex digits from a phone CSPRNG. */
+uint8_t config_set_pin(const char *args);
 /* Reset communication and PIN only. Calibration and tank parameters survive. */
 uint8_t config_factory_reset(void);
 

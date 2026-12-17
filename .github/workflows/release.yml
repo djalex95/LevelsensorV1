@@ -26,17 +26,21 @@ jobs:
           echo "fw=$fw" >> "$GITHUB_OUTPUT"
           echo "Firmware-Version: $fw"
 
-      - name: Tag == version.h prüfen
-        if: github.ref_type == 'tag'
+      - name: Version und Kanal prüfen
+        id: channel
+        env:
+          VERSION: ${{ steps.ver.outputs.fw }}
         run: |
-          # Zwischen zwei Releases traegt FW_VERSION ein -dev-Suffix. Wer das
-          # vor dem Tag vergisst, soll es hier lesen und nicht aus einem
-          # Vergleich zweier Nummern schliessen muessen.
-          case "${{ steps.ver.outputs.fw }}" in
-            *-*) echo "::error::FW_VERSION ${{ steps.ver.outputs.fw }} traegt noch ein Suffix. Vor dem Tag die reine Release-Nummer eintragen."; exit 1;;
-          esac
-          test "${GITHUB_REF_NAME#v}" = "${{ steps.ver.outputs.fw }}" \
-            || { echo "::error::Tag ${GITHUB_REF_NAME} passt nicht zu FW_VERSION ${{ steps.ver.outputs.fw }}"; exit 1; }
+          ext=bin
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]; then
+            ext=lsrc
+          elif [[ "$GITHUB_REF_TYPE" == tag && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            exit 1
+          fi
+          echo "ext=$ext" >> "$GITHUB_OUTPUT"
 
       - name: Host-Tests
         run: sh tests/run_tests.sh
@@ -63,6 +67,9 @@ jobs:
       # V1-Linie. Das Namensschema "_hwv<nnnn>.bin" ist damit Schnittstelle
       # und darf nicht geaendert werden, ohne die App anzupassen.
       - name: Firmware bauen (alle Varianten)
+        env:
+          VERSION: ${{ steps.ver.outputs.fw }}
+          EXT: ${{ steps.channel.outputs.ext }}
         run: |
           mkdir -p dist
           # Variantenliste kommt aus Core/Inc/variants/ - eine neue Variante
@@ -70,14 +77,20 @@ jobs:
           for hwv in $(ls Core/Inc/variants); do
             make -j4 HW_VARIANT=$hwv
             cp "build/$hwv/CAN_FuellstandsensorBLE.bin" \
-               "dist/Fuellstandsensor_v${{ steps.ver.outputs.fw }}_hwv${hwv}.bin"
+               "dist/Fuellstandsensor_v${VERSION}_hwv${hwv}.${EXT}"
           done
-          ls -l dist
+          (cd dist && sha256sum *."$EXT" > SHA256SUMS.txt)
 
-      - name: Release veröffentlichen
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.fw }}
-          name: Firmware v${{ steps.ver.outputs.fw }}
-          body_path: RELEASE_NOTES.md
-          files: dist/Fuellstandsensor_v*.bin
+      - name: Release nur für passende Tags veröffentlichen
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXT: ${{ steps.channel.outputs.ext }}
+        run: |
+          flags=()
+          if [[ "$EXT" == lsrc ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
+            --title "Firmware $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md \
+            dist/*."$EXT" dist/SHA256SUMS.txt

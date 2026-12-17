@@ -221,27 +221,3 @@ void get_pin_eeprom(char *buf)
 	}
 	buf[6] = '\0';
 }
-
-uint8_t set_pin_eeprom(const char *pin6)
-{
-	uint32_t v = 0;
-    if (!config_keyed()) return 0;
-    uint8_t old[4];
-    memcpy(old,cfg_data+60,4);
-
-	for (int i = 0; i < 6; i++)
-	{
-		v = v * 10 + (uint32_t)(pin6[i] - '0');
-	}
-	cfg_data[60] = (uint8_t)(v & 0xFF);
-	cfg_data[61] = (uint8_t)((v >> 8) & 0xFF);
-	cfg_data[62] = (uint8_t)((v >> 16) & 0xFF);
-	/* Marker loeschen: der Boot-Abgleich (bzw. der PIN-Trigger in der
-	 * Hauptschleife) provisioniert das Modul mit der neuen PIN neu -
-	 * inklusive Bond-Loeschung, damit alte Kopplungen nicht weiterhin
-	 * ohne die neue PIN hineinkommen. Ein config_save fuer beides. */
-	cfg_data[CFG_SECPROV_OFF] = 0xFF;
-    if (config_save()) return 1;
-    memcpy(cfg_data+60,old,4);
-    return 0;
-}

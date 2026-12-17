@@ -1,6 +1,6 @@
 # Inbetriebnahme CAN-Füllstandsensor
 
-> Lokaler Stand 2.3.0. Vor Arbeiten an Feldgeräten [Kalibrierung, PIN und Abnahme](FELDTEST.md) beachten. Alte PDFs beschreiben den bisherigen Werksreset.
+> Lokaler BLE-Teststand 2.3.1. Vor Arbeiten an Feldgeräten [Kalibrierung, PIN und Abnahme](FELDTEST.md) beachten. Alte PDFs beschreiben den bisherigen Werksreset.
 
 ## 1. Anschluss
 

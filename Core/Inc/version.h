@@ -13,9 +13,9 @@
  * Testgeraet sofort zu sehen ist, ob dort ein Zwischenstand oder ein
  * Release laeuft. Zur Freigabe das Suffix entfernen, die Nummer festlegen
  * (Fehlerkorrektur -> Z, neue Funktion -> Y) und erst dann taggen. Die CI
- * bricht ab, wenn zum Tag noch ein Suffix darin steht. */
-#define FW_VERSION       "2.3.0"
-#define FW_VERSION_DATE  "2026-12-16"
+ * akzeptiert nur x.y.z und x.y.z-rc.N passend zum Tag. */
+#define FW_VERSION       "2.3.1-rc.1"
+#define FW_VERSION_DATE  "2026-12-17"
 
 /* Kombinierte Anzeige, z. B. "1.2.0 (2026-07-07)". */
 #define FW_VERSION_STR   FW_VERSION " (" FW_VERSION_DATE ")"
