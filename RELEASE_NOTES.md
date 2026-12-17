@@ -1,11 +1,14 @@
-# LevelSense 2.3.1-rc.1
+# LevelSense 2.3.1-rc.2
 
-Öffentlicher BLE-Teststand für einen separaten, kalibrierten Prüfling. Keine Feldfreigabe. Die stabile Firmware bleibt 2.2.1.
+BLE-Testversion für einen separaten Prüfling. Die stabile Firmware bleibt 2.2.1. Die drei .lsrc-Dateien enthalten nur die Anwendung. Hardwarekennung vor dem Update prüfen und die Kalibrierung sichern. Der Bootloader bleibt erhalten.
 
-- Persönliche PIN nach einem BLE-Update mit der passenden Test-App auch ohne SWD ändern. Die bisherige PIN bleibt bis zur Änderung gültig.
-- Kommunikationsreset erhält Kalibrierung und Tankdaten. Auf 2.2.1 keinen Werksreset durchführen.
-- Die Dateien mit der Endung .lsrc enthalten ausschließlich die Anwendung für 1000, 1001 oder 1003. Der vorhandene Bootloader bleibt erhalten.
-- Vor dem Update Hardwarekennung und Kalibrierwerte sichern. Erst nach bestätigter Version 2.3.1-rc.1 den PIN-Wechsel testen. Keine ältere Firmware oder Station 1.11.0 darüber installieren.
-- Bei vollständigem Zugriff auf Konfigurationsdaten und Chip-UID ist die persönliche PIN rekonstruierbar. Sicherungen vertraulich behandeln.
+## Neu seit RC1
 
-Hardwareabnahme ausstehend. Die Test-App muss den Testkanal unterstützen und dieser muss ausdrücklich aktiviert sein.
+- Kommunikation und Tankdaten lassen sich einzeln oder zusammen zurücksetzen. Die normalen Werkseinstellungen erhalten die Kalibrierung.
+- Der vollständige Entwicklerreset löscht zusätzlich Nullpunkt und 100-%-Wert. Anschließend neu kalibrieren. DAC-Kalibrierung, OTP, Geräteschlüssel und Werks-PIN bleiben erhalten.
+- Der Sensor meldet die Unterstützung der neuen Befehle mit RST=1. Der BLE-Kanal muss geöffnet und gesichert sein.
+- Test-App 2.3.1 Build 39 für die neuen Funktionen verwenden. Testversionen in den Update-Einstellungen aktivieren.
+
+## Vor dem Test
+
+Die Hardwareabnahme steht aus. Keinen Werksreset mit Firmware 2.2.1 ausführen. Kein Downgrade auf ältere Speicherformate und kein SWD-Vollupdate mit Station 1.11.0. Der Entwicklermodus schützt vor Fehlbedienung in der App. Er ist keine gesonderte Geräteauthentifizierung. Konfigurationssicherungen vertraulich behandeln.
