@@ -167,37 +167,9 @@ bleibt bestehen). Hinweis: Der Sensor speichert max. 24 Zeichen, das
 BLE-Modul zeigt davon max. 20.
 
 **Sicherheit:** Ab Firmware 2.0.0 läuft die Schnittstelle mit
-`RF_SecFlags = 0x0B` (Static Passkey + Bonding). Die Provisionierung passiert
-einmalig nach Update/Werksreset als bestätigte Schritt-Kette: Modul neu
-starten → SecFlags schreiben → Modul-Neustart abwarten → Passkey schreiben →
-Neustart abwarten → Bonds löschen → Neustart. Der Neustart am Anfang ist kein
-Schönheitsfehler: solange das Modul bootet, kann sich kein Telefon verbinden,
-und `CMD_SET_REQ` braucht den getrennten Zustand.
+`RF_SecFlags = 0x0B` (Static Passkey + Bonding). Ab 2.3.1-rc.3 hat die Übernahme einer offenen PIN vor dem Namen Vorrang. Der Sensor trennt frühe Verbindungen, prüft die Sicherheitsflags, setzt die PIN und wartet die Bestätigung und den Neustart ab. Er löscht die Kopplungen und liest nach einem weiteren Modulstart die tatsächliche PIN zurück. Erst nach Übereinstimmung und erfolgreichem Speichern wird BLE für die Anwendung freigegeben. Bei normalen Neustarts mit gültigem Abschlussmarker bleiben PIN und Kopplungen erhalten.
 
-Zwei Eigenschaften der Kette sind dabei entscheidend. **Erstens** fasst sie das
-Modul nie an, solange eine Verbindung besteht – auch nicht für den einleitenden
-Neustart. Jedes `CMD_SET_REQ` und jeder Reset startet den Proteus-e neu, und
-zwar ohne Trennungsmeldung: das Telefon sieht den Sensor mitten im Pairing
-verschwinden (`LINK_SUPERVISION_TIMEOUT`) und die Kopplung kommt nie zustande.
-Die Kette wartet deshalb ab; ihr Fenster sind die ersten Sekunden nach dem
-Einschalten. Bleibt eine Verbindung 30 s lang bestehen, ohne dass der
-Datenkanal aufgeht oder gekoppelt wird, trennt die Firmware sie einmal sauber
-per `CMD_DISCONNECT_REQ` – ein normales Verbindungsende, kein Reset.
-**Zweitens** wartet sie auf den Modul-Neustart nicht nur passiv: nach zwei
-Sekunden fragt sie zusätzlich aktiv mit `CMD_GETSTATE_REQ` nach. Die Antwort
-`CMD_GETSTATE_CNF` ist dieselbe Meldung, die das Modul nach einem Neustart von
-sich aus schickt. Ginge die spontane Meldung verloren, liefe sonst jeder
-Schritt in den Timeout, die Kette gäbe auf, und PIN und Bonds blieben
-ungeschrieben – bei gesetzten SecFlags heißt das: das Telefon fragt nach der
-PIN, aber das Modul prüft gegen eine andere. (Der frühere PIN-Anlauf
-scheiterte nicht am Modul –
-Bonds liegen persistent im Modul-Flash –, sondern an zwei Firmware-Fehlern:
-die PIN wurde anfangs bei jedem Boot neu geschrieben samt Bond-Löschung, und
-die Provisionierung wartete die Selbst-Neustarts des Moduls nach `CMD_SET_REQ`
-nicht ab, wodurch Folgekommandos verloren gingen.) Bleibt ein Gerät nach
-PIN-Wechsel oder Werksreset beim Koppeln hängen, dort in den
-Bluetooth-Einstellungen den Sensor entfernen – die App erledigt das auf
-Android automatisch (Bond-Selbstheilung).
+Die Reset-Antwort bestätigt die gespeicherte STM32-Konfiguration. Die App wartet mindestens fünf Sekunden und anschließend auf die neue Statusmeldung. Bei dauerhaftem Fehler bleibt die Änderung für den nächsten Start vorgemerkt. Siehe [Prüfplan für RC3](RESET_BLE_RC3.md).
 
 Die Firmware heilt auch die umgekehrte Sackgasse selbst: hält das **Modul**
 noch einen alten Bond für ein Gerät, das seinen eigenen verloren hat, bricht
@@ -275,11 +247,7 @@ Anläufe, ob der Marker im Konfigurationsspeicher gesetzt ist, wie oft die
 Bond-Heilung schon gegriffen hat und wie viele Verbindungen in Folge ohne
 Kanal und ohne Pairing endeten.
 
-**Was tatsächlich im Funkmodul steht** – `RF_SecFlags`, die statische Passkey
-und die Firmware-Version des Moduls, einmalig nach dem Start zurückgelesen.
-Erst diese drei Werte beantworten die Frage, ob das Modul überhaupt im
-erwarteten Modus steht (`0x0B`) und ob die dort hinterlegte PIN die des
-Sensors ist. Vorher war das geraten.
+**Moduldiagnose** — Sicherheitsflags und Firmwareversion werden nach dem Start ausgelesen. Ab 2.3.1-rc.3 enthält die CAN-Diagnose keine PIN. Die früher dafür vorgesehenen Bytes 13 bis 18 sind null.
 
 **Ein Protokoll der letzten 24 Ereignisse** zwischen STM32 und Funkmodul, je
 mit Zeitstempel in Zehntelsekunden seit dem Start. Aufgezeichnet wird jedes

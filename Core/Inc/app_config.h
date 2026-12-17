@@ -19,14 +19,14 @@
 /* Kalibrierung (Drucksensor) */
 uint8_t check_EEPROM(void);
 void get_EEPROM(calib_data *values);
-void save_EEPROM(calib_data *values);
+uint8_t save_EEPROM(calib_data *values);
 
 /* Kalibrierung (DAC-Ausgang) */
 uint8_t check_dac_EEPROM(void);
 void get_dac_EEPROM(dac_calib_data *values);
 
 /* Produkt-/Tankparameter (Fluidtyp, Kapazitaet, Linearisierung) */
-void set_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values);
+uint8_t set_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values);
 void get_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values);
 
 /* NMEA2000-Quelladresse (Config-Byte 30) */
@@ -35,11 +35,11 @@ void set_adr_eeprom(uint8_t adr);
 
 /* Sensorname (Config-Bytes 33..56) */
 void get_name_eeprom(char *buf);
-void set_name_eeprom(const char *name);
+uint8_t set_name_eeprom(const char *name);
 
 /* EMA-Filter (Anteil alter Wert in Promille, Config-Bytes 57..59) */
 uint16_t get_filt_eeprom(void);
-void set_filt_eeprom(uint16_t w);
+uint8_t set_filt_eeprom(uint16_t w);
 
 /* BLE-PIN (Static Passkey, Config-Bytes 60..62 als uint24).
  * Werks-PIN = Modul-Default; gilt solange keine eigene PIN gesetzt ist. */

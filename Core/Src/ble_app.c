@@ -167,7 +167,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 			if (cnt == 11 && lin_table_valid(pts))
 			{
 				memcpy(device_param.lin_point, pts, 11);
-				set_param_eeprom(&dev_info_par, &device_param);
+				if (!set_param_eeprom(&dev_info_par, &device_param)) {
+                    get_param_eeprom(&dev_info_par, &device_param);
+                    BLE_SendString("ERR LIN\n");
+                    return;
+                }
 				BLE_SendString("OK LIN\n");
 			}
 			else
@@ -189,7 +193,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		{
 			EEPROM_values.max_val = press_unfilt / 100;
 			EEPROM_values.calib_available = 0x00;
-			save_EEPROM(&EEPROM_values);
+			if (!save_EEPROM(&EEPROM_values)) {
+                get_EEPROM(&EEPROM_values);
+                BLE_SendString("ERR CAL100\n");
+                return;
+            }
 			BLE_SendString("OK CAL100\n");
 		}
 		else
@@ -209,7 +217,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		if ((new_ofs >= -30000) && (new_ofs <= 30000))	/* max. +/-30 mBar Drift */
 		{
 			EEPROM_values.offset = (int16_t)new_ofs;
-			save_EEPROM(&EEPROM_values);
+			if (!save_EEPROM(&EEPROM_values)) {
+                get_EEPROM(&EEPROM_values);
+                BLE_SendString("ERR CAL0\n");
+                return;
+            }
 			raw_press = 0;	/* Filterzustand auf den neuen Nullpunkt setzen */
 			snprintf(resp, sizeof(resp), "OK CAL0 %d\n", (int)EEPROM_values.offset);
 			BLE_SendString(resp);
@@ -226,7 +238,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		 * damit die Anzeige nicht mit grosser Zeitkonstante nachzieht. */
 		raw_press = press_unfilt + EEPROM_values.offset;
 		EEPROM_values.offset = std_offset;
-		save_EEPROM(&EEPROM_values);
+		if (!save_EEPROM(&EEPROM_values)) {
+                get_EEPROM(&EEPROM_values);
+                BLE_SendString("ERR CAL0RESET\n");
+                return;
+            }
 		BLE_SendString("OK CAL0RESET\n");
 	}
 	else if ((strncasecmp(cmd, "CAL", 3) == 0) && (cmd[3] == '\0'))
@@ -263,7 +279,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 				}
 			}
 			EEPROM_values.calib_available = 0x00;
-			save_EEPROM(&EEPROM_values);
+			if (!save_EEPROM(&EEPROM_values)) {
+                get_EEPROM(&EEPROM_values);
+                BLE_SendString("ERR CAL\n");
+                return;
+            }
 			snprintf(resp, sizeof(resp), "OK CAL %lu\n",
 					 (unsigned long)EEPROM_values.max_val);
 			BLE_SendString(resp);
@@ -279,7 +299,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		 * stehen und hat mit CAL0RESET seinen eigenen Reset. */
 		EEPROM_values.calib_available = 0xFF;
 		EEPROM_values.max_val = std_press;
-		save_EEPROM(&EEPROM_values);
+		if (!save_EEPROM(&EEPROM_values)) {
+                get_EEPROM(&EEPROM_values);
+                BLE_SendString("ERR CALRESET\n");
+                return;
+            }
 		BLE_SendString("OK CALRESET\n");
 	}
 	else if ((strncasecmp(cmd, "FILT", 4) == 0) && (cmd[4] == '\0'))
@@ -296,7 +320,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		if ((v >= 0) && (v <= 990))
 		{
 			wertung = (uint16_t)v;
-			set_filt_eeprom(wertung);
+			if (!set_filt_eeprom(wertung)) {
+                wertung = get_filt_eeprom();
+                BLE_SendString("ERR FILT\n");
+                return;
+            }
 			snprintf(resp, sizeof(resp), "OK FILT %d\n", v);
 			BLE_SendString(resp);
 		}
@@ -382,7 +410,10 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 				char want[21];
 				/* Name persistent speichern -> erscheint als Installation
 				 * Description in PGN 126998 (Geraeteliste am Plotter). */
-				set_name_eeprom(name);
+				if (strlen(name) > CFG_NAME_LEN || !set_name_eeprom(name)) {
+                    BLE_SendString("ERR NAME\n");
+                    return;
+                }
 				get_name_eeprom(sensor_name);
 				dev_info++;		/* aktualisiertes 126998 auf dem NMEA-Bus
 								 * verschicken (Symmetrie zum Setzen per
@@ -408,7 +439,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		if (v >= 0 && v <= 15)
 		{
 			dev_info_par.fluidType = (uint8_t)v;
-			set_param_eeprom(&dev_info_par, &device_param);
+			if (!set_param_eeprom(&dev_info_par, &device_param)) {
+                    get_param_eeprom(&dev_info_par, &device_param);
+                    BLE_SendString("ERR FLUID\n");
+                    return;
+                }
 			snprintf(resp, sizeof(resp), "OK FLUID %d\n", v);
 			BLE_SendString(resp);
 		}
@@ -420,7 +455,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		if (v >= 1 && v <= 255)
 		{
 			dev_info_par.cap = (uint8_t)v;
-			set_param_eeprom(&dev_info_par, &device_param);
+			if (!set_param_eeprom(&dev_info_par, &device_param)) {
+                    get_param_eeprom(&dev_info_par, &device_param);
+                    BLE_SendString("ERR CAP\n");
+                    return;
+                }
 			snprintf(resp, sizeof(resp), "OK CAP %d\n", v);
 			BLE_SendString(resp);
 		}
@@ -432,7 +471,11 @@ void ble_handle_command(const uint8_t *data, uint16_t len)
 		if (v >= 0 && v <= 15)
 		{
 			dev_info_par.devInstance = (uint8_t)v;
-			set_param_eeprom(&dev_info_par, &device_param);
+			if (!set_param_eeprom(&dev_info_par, &device_param)) {
+                    get_param_eeprom(&dev_info_par, &device_param);
+                    BLE_SendString("ERR INST\n");
+                    return;
+                }
 			snprintf(resp, sizeof(resp), "OK INST %d\n", v);
 			BLE_SendString(resp);
 		}

@@ -6,6 +6,7 @@
  * cfg_data[] (config_store.c) und schreibt Aenderungen ueber config_save().
  */
 #include "app_config.h"
+#include "pin_crypto.h"
 #include "config_store.h"
 #include <string.h>
 
@@ -33,8 +34,10 @@ void get_EEPROM(calib_data *values)
 	}
 }
 
-void save_EEPROM(calib_data *values)
+uint8_t save_EEPROM(calib_data *values)
 {
+    uint8_t before[CFG_SIZE];
+    memcpy(before, cfg_data, CFG_SIZE);
 	/* Nur die Kalibrierbytes im RAM-Cache aendern; config_save() schreibt
 	 * den kompletten Block atomar (Ping-Pong, CRC). Bei Fehlschlag bleibt
 	 * der alte Datensatz im Flash gueltig - kein Error_Handler noetig. */
@@ -47,7 +50,10 @@ void save_EEPROM(calib_data *values)
 	cfg_data[6] = (uint8_t)(((uint16_t)values->offset >> 8) & 0xFF);
 	cfg_data[7] = CFG_FIELD_MAGIC;
 
-	config_save();
+    uint8_t saved = config_save();
+    if (!saved) memcpy(cfg_data, before, CFG_SIZE);
+    pin_wipe(before, sizeof before);
+    return saved;
 }
 
 
@@ -63,14 +69,19 @@ void get_dac_EEPROM(dac_calib_data *values)
 	values->dac_c = ((uint32_t)cfg_data[16]<<24)|((uint32_t)cfg_data[15]<<16)|((uint32_t)cfg_data[14]<<8)|(cfg_data[13]);
 }
 
-void set_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values)
+uint8_t set_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values)
 {
+    uint8_t before[CFG_SIZE];
+    memcpy(before, cfg_data, CFG_SIZE);
 	cfg_data[17] = nmea_param->fluidType;
 	cfg_data[18] = nmea_param->cap;
 	memcpy(&cfg_data[19], values->lin_point, 11);
 	cfg_data[31] = nmea_param->devInstance;		/* Byte 30 (Adresse) bleibt erhalten */
 
-	config_save();
+    uint8_t saved = config_save();
+    if (!saved) memcpy(cfg_data, before, CFG_SIZE);
+    pin_wipe(before, sizeof before);
+    return saved;
 }
 
 void get_param_eeprom(NMEA_parameter_Device *nmea_param, prod_param *values)
@@ -163,8 +174,10 @@ void get_name_eeprom(char *buf)
 }
 
 /* Sensorname persistent speichern (auf CFG_NAME_LEN gekuerzt). */
-void set_name_eeprom(const char *name)
+uint8_t set_name_eeprom(const char *name)
 {
+    uint8_t before[CFG_SIZE];
+    memcpy(before, cfg_data, CFG_SIZE);
 	uint8_t i;
 	for (i = 0; (i < CFG_NAME_LEN) && (name[i] != '\0'); i++)
 	{
@@ -174,7 +187,10 @@ void set_name_eeprom(const char *name)
 	{
 		cfg_data[CFG_NAME_OFF + i] = 0x00;
 	}
-	config_save();
+    uint8_t saved = config_save();
+    if (!saved) memcpy(cfg_data, before, CFG_SIZE);
+    pin_wipe(before, sizeof before);
+    return saved;
 }
 
 /* EMA-Filter: Anteil des alten Werts in Promille (0..990), Bytes 57..58
@@ -193,12 +209,17 @@ uint16_t get_filt_eeprom(void)
 	return std_wertung;
 }
 
-void set_filt_eeprom(uint16_t w)
+uint8_t set_filt_eeprom(uint16_t w)
 {
+    uint8_t before[CFG_SIZE];
+    memcpy(before, cfg_data, CFG_SIZE);
 	cfg_data[57] = (uint8_t)(w & 0xFF);
 	cfg_data[58] = (uint8_t)((w >> 8) & 0xFF);
 	cfg_data[59] = CFG_FIELD_MAGIC;
-	config_save();
+    uint8_t saved = config_save();
+    if (!saved) memcpy(cfg_data, before, CFG_SIZE);
+    pin_wipe(before, sizeof before);
+    return saved;
 }
 
 /* BLE-PIN: 6 Ziffern als Zahl gepackt (uint24 LE, Bytes 60..62). 0xFFFFFF

@@ -43,6 +43,7 @@
 #include "sensor.h"
 #include "nmea_app.h"
 #include "ble_app.h"
+#include "pin_crypto.h"
 #include "config_store.h"
 #include "dfu_common.h"
 #include "version.h"
@@ -210,15 +211,7 @@ static uint8_t  ble_sync_wait = 0;		/* 1 = Antwort auf GET ausstehend    */
 static uint32_t ble_sync_next = 1500;	/* Modul bootet ~1,5 s               */
 static uint8_t  ble_sync_tries = 0;
 
-/* Provisionierungs-Kette (Schritt 1 des Boot-Abgleichs): der Proteus-e
- * startet nach jedem CMD_SET_REQ selbst neu, deshalb wird jedes Kommando
- * einzeln bestaetigt und der Modul-Neustart abgewartet (ble_boot_seen). */
-static uint8_t  secprov_sub = 0;	/* 0 Reset, 1 SecFlags, 2 Passkey,
-									   3 DeleteBonds, 4 Reset             */
-static uint8_t  secprov_wait = 0;	/* 1 = auf CNF/Neustart des Schritts warten */
-static uint8_t  secprov_att = 0;	/* Sendeversuche des aktuellen Schritts */
-static uint8_t  secprov_ints = 0;	/* Verbindungs-Unterbrechungen dieser Kette */
-static uint8_t  secprov_rounds = 0;	/* abgebrochene Ketten-Anlaeufe dieses Boots */
+#include "ble_security_sync.h"
 
 /* Von ble_app.c gesetzt: BONDS-Diagnose angefragt (Antwort asynchron). */
 volatile uint8_t bonds_req = 0;		/* 1 = anfragen, 2 = Antwort offen, 3 = Modul-FW abfragen, 4 = FW-Antwort offen */
@@ -245,8 +238,8 @@ static uint8_t bond_heal_cnt = 0;	/* protokollierte Sackgassen dieses Boots */
 #define BOND_HEAL_MAX 3				/* mehr davon fuellen nur das Protokoll */
 
 /* Einmaliges Ruecklesen der Modul-Einstellungen fuer die Diagnose:
- * 0/1 = RF_SecFlags, 2/3 = RF_StaticPasskey, 4/5 = Modul-Firmware,
- * 6 = fertig (gerade Schritte fragen, ungerade warten auf die Antwort). */
+ * 0/1 = RF_SecFlags, 2/3 = Modul-Firmware,
+ * 4 = fertig (gerade Schritte fragen, ungerade warten auf die Antwort). */
 static uint8_t  ble_rb_step = 0;
 static uint32_t ble_rb_next = 0;
 static uint32_t ble_rb_t0 = 0;
@@ -411,6 +404,7 @@ int main(void)
 
 
   init_Sensor();
+  if (security_pending()) ble_sync_step = 1; /* PIN before name */
   BLE_Init(&huart2);		/* Proteus-e zurücksetzen und Empfang starten */
 
 
@@ -636,7 +630,7 @@ int main(void)
 		//########## BLE (Proteus-e) ##########
 		if(ble_data_ready != 0)
 		{
-			ble_handle_command(ble_data_buf, ble_data_len);
+			if (!security_pending()) ble_handle_command(ble_data_buf, ble_data_len);
 			memset(ble_data_buf,0,sizeof ble_data_buf);
 			ble_data_ready = 0;		/* Puffer wieder freigeben */
 		}
@@ -730,19 +724,11 @@ int main(void)
 		ble_diag.heal_cnt    = bond_heal_cnt;
 		ble_diag.fail_cnt    = ble_fail_cnt;
 
-		/* --- Einmalig zuruecklesen, was tatsaechlich im Modul steht ---
-		 * Sicherheitsmodus, statische Passkey und Modul-Firmware. Ohne diese
-		 * drei Werte ist jede Aussage ueber eine gescheiterte Kopplung
-		 * geraten: erst sie zeigen, ob das Modul ueberhaupt im Passkey-
-		 * Bonding-Modus steht, ob die dort hinterlegte PIN die des Sensors
-		 * ist und welche Modul-Firmware ueberhaupt laeuft. Nur im getrennten
-		 * Zustand - CMD_GET_REQ ist zwar harmlos, aber waehrend einer
-		 * Verbindung wird am Modul grundsaetzlich nichts angefasst. */
-		if ((ble_sync_step >= 2) && (ble_rb_step < 6) && (ble_connected == 0)
+		/* Diagnostic readback excludes the PIN. */
+        if ((ble_sync_step == 2) && (ble_rb_step < 4) && (ble_connected == 0)
 				&& (bonds_req == 0) && (time_el >= ble_rb_next))
 		{
-			static const uint8_t rb_idx[3] = { CFG_IDX_SECFLAGS,
-											   CFG_IDX_STATICPASSKEY, 0x01 };
+			static const uint8_t rb_idx[2] = { CFG_IDX_SECFLAGS, 0x01 };
 			uint8_t slot = (uint8_t)(ble_rb_step >> 1);
 
 			if ((ble_rb_step & 1U) == 0U)		/* Abfrage schicken */
@@ -755,7 +741,7 @@ int main(void)
 				}
 				else
 				{
-					ble_rb_step = 6;	/* UART tot -> gar nicht erst weiter */
+					ble_rb_step = 4;	/* UART tot -> gar nicht erst weiter */
 				}
 			}
 			else								/* auf die Antwort warten */
@@ -766,13 +752,6 @@ int main(void)
 					{
 						ble_diag.secflags = ble_get_value[0];
 						ble_diag.rb_flags |= 0x01;
-					}
-					else if (slot == 1)
-					{
-						uint16_t n = (ble_get_len > BLE_PIN_LEN)
-									 ? (uint16_t)BLE_PIN_LEN : ble_get_len;
-						memcpy(ble_diag.passkey, ble_get_value, n);
-						ble_diag.rb_flags |= 0x02;
 					}
 					else if (ble_get_len >= 3)
 					{
@@ -879,7 +858,7 @@ int main(void)
 				bonds_req = 0;
 			}
 		}
-		if(ble_channel_open && ((time_el - last_run_ble) >= ble_time))
+		if(!security_pending() && ble_channel_open && ((time_el - last_run_ble) >= ble_time))
 		{
 			last_run_ble = time_el;
 			ble_send_status();
@@ -892,14 +871,8 @@ int main(void)
 			BLE_ApplyPendingName();
 		}
 
-		/* --- Nach dem Boot: (0) Modulnamen abgleichen, (1) die Sicherheit
-		 * EINMALIG provisionieren. Sicherheitsmodus und PIN werden danach im
-		 * Betrieb NICHT mehr angefasst - die PIN aendert nur noch das aktive
-		 * PIN-Kommando. Frueher wurde die Modul-PIN bei jedem Boot zurueck-
-		 * gelesen und verglichen; liefert das Modul die PIN nicht identisch
-		 * zurueck, fuehrte das zu staendigem Neu-Schreiben samt Bond-Loeschung
-		 * -> Kopplung nach jedem Neustart weg. Deshalb jetzt einmalig. */
-		if ((ble_sync_step < 2) && (time_el >= ble_sync_next))
+		/* Finish a pending security change before synchronizing the name. */
+        if ((ble_sync_step < 2) && (time_el >= ble_sync_next))
 		{
 			if (ble_sync_step == 0)			/* Modulname (per GET abgleichen) */
 			{
@@ -948,163 +921,7 @@ int main(void)
 			}
 			else							/* (1) Sicherheit einmalig provisionieren */
 			{
-				if (cfg_data[CFG_SECPROV_OFF] == CFG_SECPROV_MAGIC)
-				{
-					ble_sync_step = 2;	/* schon provisioniert -> nie wieder anfassen */
-				}
-				else if (secprov_wait == 0)	/* naechstes Kommando der Kette senden */
-				{
-					if (ble_connected)
-					{
-						/* Solange ein Handy verbunden ist, wird am Modul
-						 * NICHTS geaendert - auch nicht der Reset aus
-						 * Schritt 0. Jedes CMD_SET_REQ und jeder Reset laesst
-						 * den Proteus-e neu starten, und zwar ohne
-						 * Trennungsmeldung: das Handy sieht den Sensor mitten
-						 * im Pairing verschwinden (LINK_SUPERVISION_TIMEOUT),
-						 * die Kopplung kommt nie zustande und die naechsten
-						 * Versuche laufen genauso. Die Kette wartet deshalb
-						 * einfach ab; ihr eigentliches Fenster sind ohnehin
-						 * die ersten Sekunden nach dem Einschalten, bevor
-						 * sich ein Handy verbinden kann. Eigener Zaehler,
-						 * weil ble_sync_tries an anderen Stellen genullt
-						 * wird. */
-						ble_sync_next = time_el + 200;
-						if (++secprov_ints > 150)	/* ~30 s ununterbrochen */
-						{
-							secprov_ints = 0;
-							if (!ble_chan_seen && !ble_sec_seen)
-							{
-								/* Diese Verbindung bringt nichts: weder geht
-								 * der Datenkanal auf noch wird gekoppelt.
-								 * Einmal sauber trennen (CMD_DISCONNECT_REQ,
-								 * kein Reset) - das Handy sieht ein normales
-								 * Verbindungsende, und die Kette kommt dran. */
-								BLE_Disconnect();
-							}
-							else if (++secprov_rounds >= 3)
-							{
-								/* Es wird gekoppelt oder gearbeitet, nur sehr
-								 * lange. Dann hat die Provisionierung Zeit bis
-								 * zum naechsten Boot - Vorrang hat die
-								 * laufende Verbindung. */
-								ble_sync_step = 2;
-							}
-						}
-					}
-					else
-					{
-						uint8_t sent;
-						char pin[BLE_PIN_LEN + 1];
-
-						switch (secprov_sub)
-						{
-						case 0:
-							/* Das Modul ZUERST neu starten. Solange es bootet,
-							 * kann sich kein Handy verbinden, und gleich nach
-							 * der Boot-Meldung hat die Kette freie Bahn fuer
-							 * das erste CMD_SET_REQ. Laeuft nur im getrennten
-							 * Zustand (siehe oben) - sonst wuerde ausgerechnet
-							 * dieser Schritt die Verbindung abwuergen, die er
-							 * absichern soll. */
-							sent = BLE_ResetModule();
-							break;
-						case 1:
-							sent = BLE_SetSecFlags(BLE_SECFLAGS_TARGET);
-							break;
-						case 2:
-							get_pin_eeprom(pin);
-							sent = BLE_SetPasskey(pin);
-							break;
-						case 3:
-							sent = BLE_DeleteBonds();
-							break;
-						default:
-							sent = BLE_ResetModule();
-							break;
-						}
-						if (sent)
-						{
-							secprov_wait = 1;
-							ble_sync_tries = 0;
-						}
-						ble_sync_next = time_el + 100;
-					}
-				}
-				else						/* auf Bestaetigung/Modul-Neustart warten */
-				{
-					uint8_t done = 0, fail = 0;
-
-					if (secprov_sub == 3)		/* DeleteBonds: nur CNF, kein Neustart */
-					{
-						done = (ble_delbonds_cnf == 1);
-						fail = (ble_delbonds_cnf == 2);
-					}
-					else if ((secprov_sub == 0) || (secprov_sub >= 4))
-					{
-						done = ble_boot_seen;	/* Reset: Boot-Meldung abwarten */
-					}
-					else						/* SET: erst CNF, dann Modul-Neustart */
-					{
-						done = ((ble_set_cnf == 1) && ble_boot_seen);
-						fail = (ble_set_cnf == 2);
-					}
-
-					if (done)
-					{
-						secprov_wait = 0;
-						secprov_att = 0;
-						ble_sync_tries = 0;
-						if (secprov_sub >= 4)	/* Kette komplett -> Marker setzen */
-						{
-							cfg_data[CFG_SECPROV_OFF] = CFG_SECPROV_MAGIC;
-							config_save();
-							ble_sync_step = 2;
-						}
-						else
-						{
-							/* Ohne Verzoegerung weiter: das naechste Kommando
-							 * soll noch in das Zeitfenster fallen, in dem das
-							 * gerade neu gestartete Modul noch keine
-							 * Verbindung angenommen hat. */
-							secprov_sub++;
-							ble_sync_next = time_el + 20;
-						}
-					}
-					else if (fail || (++ble_sync_tries >= 30))
-					{
-						/* Schritt fehlgeschlagen bzw. 3 s ohne Antwort (der
-						 * Proteus-e braucht nach einem Reset gut 1,5 s):
-						 * denselben Schritt neu senden, nach 3 Versuchen
-						 * diesen Boot aufgeben (Marker bleibt leer). */
-						secprov_wait = 0;
-						ble_sync_tries = 0;
-						if (++secprov_att >= 3)
-						{
-							secprov_att = 0;
-							ble_sync_step = 2;
-						}
-						ble_sync_next = time_el + 300;
-					}
-					else
-					{
-						/* Weiter pollen - und nach der Bootzeit zusaetzlich
-						 * aktiv nachfragen. CMD_GETSTATE_CNF ist dieselbe
-						 * Meldung, die das Modul nach einem Neustart von sich
-						 * aus schickt; kommt sie als Antwort auf unsere
-						 * Abfrage, ist das Modul genauso sicher wieder da.
-						 * Ohne das haengt die ganze Kette daran, dass die
-						 * spontane Boot-Meldung auch wirklich ankommt - geht
-						 * sie verloren, laeuft jeder Schritt in den Timeout,
-						 * die Kette gibt auf, und PIN und Bonds bleiben
-						 * ungeschrieben. */
-						if ((ble_boot_seen == 0) && (ble_sync_tries >= 20))
-						{
-							BLE_RequestState();
-						}
-						ble_sync_next = time_el + 100;	/* weiter pollen */
-					}
-				}
+				security_sync_tick();
 			}
 		}
 

@@ -326,7 +326,7 @@ void handle_prop_config(void)
 		dg[10] = ble_diag.fail_cnt;
 		dg[11] = ble_diag.rb_flags;
 		dg[12] = ble_diag.secflags;
-		memcpy(&dg[13], ble_diag.passkey, BLE_PIN_LEN);
+		memset(&dg[13], 0, BLE_PIN_LEN); /* never publish PIN on CAN */
 		memcpy(&dg[19], ble_diag.modfw, 3);
 		dg[22] = (uint8_t)(now & 0xFF);
 		dg[23] = (uint8_t)(now >> 8);

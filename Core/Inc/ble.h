@@ -251,9 +251,8 @@ typedef struct
 	uint8_t marker;			/* cfg_data[CFG_SECPROV_OFF] */
 	uint8_t heal_cnt;		/* bond_heal_cnt   */
 	uint8_t fail_cnt;		/* ble_fail_cnt    */
-	uint8_t rb_flags;		/* 1 = SecFlags, 2 = Passkey, 4 = Modul-FW gelesen */
+	uint8_t rb_flags;		/* 1 = SecFlags, 2 = reserviert, 4 = Modul-FW gelesen */
 	uint8_t secflags;		/* zurueckgelesener RF_SecFlags-Wert */
-	uint8_t passkey[BLE_PIN_LEN];	/* zurueckgelesener RF_StaticPasskey */
 	uint8_t modfw[3];		/* Modul-Firmware: Major, Minor, Patch */
 } ble_diag_t;
 

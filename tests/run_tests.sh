@@ -29,6 +29,9 @@ $CC $CFLAGS -DHW_VARIANT=1001 -ICore/Inc -ICore/Inc/variants/1001 \
 	-o "$OUT/test_config_store" tests/test_config_store.c Core/Src/pin_crypto.c Core/Src/sensor_aes.c
 run "config_store" "$OUT/test_config_store"
 
+$CC $CFLAGS -ICore/Inc -o "$OUT/test_ble_security" tests/test_ble_security.c
+run "ble_security" "$OUT/test_ble_security"
+
 # OTP-Slot-Logik (hw_otp.h) - variantenneutral, arbeitet auf RAM-Puffern.
 $CC $CFLAGS -ICore/Inc -o "$OUT/test_hw_otp" tests/test_hw_otp.c
 run "hw_otp" "$OUT/test_hw_otp"
